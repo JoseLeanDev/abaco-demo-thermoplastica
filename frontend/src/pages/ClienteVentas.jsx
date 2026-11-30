@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useQuery } from 'react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
-  ArrowLeftIcon, ArrowTrendingUpIcon, BuildingStorefrontIcon,
+  ArrowDownTrayIcon, ArrowLeftIcon, ArrowTrendingUpIcon, BuildingStorefrontIcon,
   ChartBarIcon, CubeIcon, ReceiptPercentIcon, UserIcon,
 } from '@heroicons/react/24/outline'
 import { endpoints } from '../services/cfoApi'
+import { descargarFichaVisitaPdf } from '../services/fichaVisitaPdf'
 import { usePeriodo } from '../context/PeriodoContext'
 import { useAuth } from '../context/AuthContext'
 import { PeriodoActivo } from '../components/common/FiltroPeriodo'
@@ -82,7 +83,10 @@ export default function ClienteVentas() {
             <PeriodoActivo className="mt-1" />
           </div>
         </div>
-        <FiltroProducto value={producto} onChange={setProducto} />
+        <div className="flex items-center gap-2 flex-wrap">
+          <BotonFichaVisita codigo={c.codigo} />
+          <FiltroProducto value={producto} onChange={setProducto} />
+        </div>
       </div>
 
       <Senales senales={senales} leyenda="senales_cliente" />
@@ -302,6 +306,33 @@ function TabProductos({ d }) {
 // -------------------------------------------------------------------
 // Piezas
 // -------------------------------------------------------------------
+// One-pager en PDF para llevar a la reunión con el cliente (año en curso vs mismo
+// período del año anterior; no depende del filtro de período ni de producto)
+function BotonFichaVisita({ codigo }) {
+  const [estado, setEstado] = useState(null)
+  const descargar = async () => {
+    setEstado('cargando')
+    try {
+      const res = await endpoints.ventas.fichaVisita(codigo)
+      await descargarFichaVisitaPdf(res.data)
+      setEstado(null)
+    } catch (e) {
+      setEstado(e?.response?.data?.message || 'No se pudo generar la ficha')
+    }
+  }
+  return (
+    <div className="flex flex-col items-end">
+      <button onClick={descargar} disabled={estado === 'cargando'}
+        title="PDF para la reunión: año en curso vs mismo período del año anterior"
+        className="btn-secondary flex items-center gap-2 text-sm">
+        <ArrowDownTrayIcon className="w-4 h-4" />
+        {estado === 'cargando' ? 'Generando…' : 'Ficha de visita (PDF)'}
+      </button>
+      {estado && estado !== 'cargando' && <span className="text-xs text-red-600 mt-1">{estado}</span>}
+    </div>
+  )
+}
+
 function Volver() {
   return (
     <Link

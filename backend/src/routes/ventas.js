@@ -7,6 +7,7 @@ router.use(middlewareLaminados('ventas', db.pool));
 
 // Ventana default: año en curso (ver services/periodo.js).
 const { parsePeriodo: parseWindow } = require('../services/periodo');
+const { fichaVisita } = require('../services/fichaVisita');
 
 // GET /api/ventas   Resumen: KPIs + serie mensual
 router.get('/', async (req, res) => {
@@ -889,6 +890,19 @@ router.get('/cliente/:codigo', async (req, res) => {
           .map(i => ({ ...i, vendedor: i.nombre, codigo: i.extra })),
       },
     });
+  } catch (error) {
+    res.status(500).json({ status: 'error', message: error.message });
+  }
+});
+
+// GET /api/ventas/cliente/:codigo/ficha-visita   Datos del one-pager en PDF para reuniones
+// (año en curso vs mismo rango del año anterior; sin costos ni márgenes)
+router.get('/cliente/:codigo/ficha-visita', async (req, res) => {
+  try {
+    const data = await fichaVisita(req.params.codigo);
+    if (!data) return res.status(404).json({ status: 'error', message: 'Cliente no encontrado' });
+    if (data.vacio) return res.status(404).json({ status: 'error', message: 'Cliente sin ventas en los últimos tres años' });
+    res.json({ status: 'success', data });
   } catch (error) {
     res.status(500).json({ status: 'error', message: error.message });
   }
