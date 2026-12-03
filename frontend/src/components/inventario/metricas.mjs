@@ -1,12 +1,15 @@
-// Las compras no son salidas. Sin trazabilidad de consumo no hay exceso medible.
+// Salida: producto = costo de ventas; materia prima y consumo = consumo en producción + venta del
+// kardex. Las compras nunca son salida. Sin salida medida (por_validar o null) no hay exceso medible.
+const sinMedida = f => f.estado === 'por_validar' || f.salida === null || f.salida === undefined
 export const excesoDe = (f, dias, objetivo) =>
-  f.clase !== 'producto' || f.estado === 'por_validar'
+  sinMedida(f)
     ? null
     : f.valor > 0 ? Math.max(0, f.valor - (f.salida / dias) * objetivo) : 0
 
 export function resumir(rs, dias, objetivo) {
   let valor = 0, transito = 0, unidades = 0, unidades_transito = 0, cogs = 0, salida = 0, inmovilizado = 0, lento = 0, por_validar = 0
   let exceso = 0, skus = 0, skus_evaluables = 0, valorEvaluable = 0, quiebres = 0, salidaQuiebres = 0, skusExceso = 0
+  let consumo = 0, valorProducto = 0, valorNoProducto = 0
   for (const f of rs) {
     valor += f.valor
     transito += f.valor_transito
@@ -16,8 +19,9 @@ export function resumir(rs, dias, objetivo) {
     if (f.estado === 'por_validar') por_validar += f.valor
     if (f.estado === 'lento') lento += f.valor
     if (f.estado === 'inmovilizado') inmovilizado += f.valor
-    if (f.clase !== 'producto' || f.estado === 'por_validar') continue
-    cogs += f.cogs
+    if (sinMedida(f)) continue
+    if (f.clase === 'producto') { cogs += f.cogs || 0; valorProducto += f.valor }
+    else { consumo += f.salida || 0; valorNoProducto += f.valor }
     salida += f.salida || 0
     valorEvaluable += f.valor
     if (f.valor > 0) skus_evaluables++
@@ -27,10 +31,14 @@ export function resumir(rs, dias, objetivo) {
     if (f.quiebre) { quiebres++; salidaQuiebres += f.salida }
   }
   const quieto = lento + inmovilizado
-  const diasInv = cogs > 0 && valorEvaluable > 0 ? Math.round(valorEvaluable / (cogs / dias)) : null
+  // Con producto en la selección: costo de ventas ÷ valor del producto (rotación comercial). Solo
+  // materia prima: consumo ÷ su valor. No se suman: lo consumido reaparece en el costo de ventas.
+  const base = cogs > 0 || valorProducto > 0 ? 'costo_ventas' : consumo > 0 ? 'consumo' : null
+  const [flujo, valorBase] = base === 'consumo' ? [consumo, valorNoProducto] : [cogs, valorProducto]
+  const diasInv = flujo > 0 && valorBase > 0 ? Math.round(valorBase / (flujo / dias)) : null
   return {
-    articulos: rs.length, skus, skus_evaluables, valor, transito, unidades, unidades_transito, cogs, consumo: null, salida,
-    base: cogs > 0 ? 'costo_ventas' : null,
+    articulos: rs.length, skus, skus_evaluables, valor, transito, unidades, unidades_transito, cogs, consumo, salida,
+    base,
     dias_inventario: diasInv,
     rotacion: diasInv ? Math.round(365 / diasInv * 10) / 10 : null,
     lento, inmovilizado, quieto, por_validar,

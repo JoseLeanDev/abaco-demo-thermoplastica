@@ -257,9 +257,9 @@ function CapitalInmovilizado({ inventario, ciclo }) {
           <div>
             <p className="text-sm text-[var(--text-secondary)] mb-3">
               <strong>{fmtM(inmov + lento)}</strong> del inventario están quietos <Leyenda k="quieto" />: <strong className="text-[var(--danger)]">{fmtM(inmov)}</strong> inmovilizados <Leyenda k="inmovilizado" />
-              (artículos con venta directa registrada y sin venta comercial en 180 días) y{' '}
+              (sin venta ni consumo en producción en 180 días) y{' '}
               <strong className="text-[var(--warning)]">{fmtM(lento)}</strong> de rotación lenta (stock para más de 180 días) <Leyenda k="lento" />.
-              {' '}Otros <strong>{fmtM(sumar(inventario.por_clase_estado.filter(r => r.estado === 'por_validar')))}</strong> tienen consumo por validar y siguen incluidos en el inventario total <Leyenda k="por_validar" />.
+              {sumar(inventario.por_clase_estado.filter(r => r.estado === 'por_validar')) > 0 && <>{' '}Otros <strong>{fmtM(sumar(inventario.por_clase_estado.filter(r => r.estado === 'por_validar')))}</strong> no tienen datos de salida y siguen incluidos en el inventario total <Leyenda k="por_validar" />.</>}
             </p>
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={porClase} layout="vertical" margin={{ top: 0, right: 10, bottom: 0, left: 0 }}>

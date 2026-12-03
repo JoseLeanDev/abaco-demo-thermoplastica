@@ -1,4 +1,5 @@
-// La ausencia de compra/venta no acredita ausencia de consumo en producción.
+// Producto: salida = costo de ventas. Materia prima y consumo: salida = consumo en producción + venta del
+// kardex (migración 035). por_validar ya no se produce; se conserva por compatibilidad.
 const esQuieto = r => r.estado === 'lento' || r.estado === 'inmovilizado';
 
 function resumirInv(filas) {
@@ -7,7 +8,7 @@ function resumirInv(filas) {
   const lento = suma(r => r.estado === 'lento');
   const inmovilizado = suma(r => r.estado === 'inmovilizado');
   const porValidar = suma(r => r.estado === 'por_validar');
-  const evaluables = filas.filter(r => r.clase === 'producto' && r.estado !== 'por_validar');
+  const evaluables = filas.filter(r => r.estado !== 'por_validar');
   const valorEvaluable = evaluables.reduce((s, r) => s + r.valor, 0);
   const consumo = evaluables.reduce((s, r) => s + (r.dias_cobertura > 0 ? r.valor / r.dias_cobertura : 0), 0);
   const r1 = x => Math.round(x * 10) / 10;

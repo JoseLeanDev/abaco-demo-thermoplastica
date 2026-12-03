@@ -25,8 +25,8 @@ import { dec2 } from '../components/analisis/formato'
  * (página secundaria de Análisis). Es la foto del stock al corte, no
  * depende del filtro de período.
  *
- * Estados comerciales: inmovilizado/lento/activo solo con venta directa observada.
- * Sin salidas de producción: consumo por validar, sin inferirlo desde compras.
+ * Estados: producto terminado se mide con su venta; materia prima con su consumo en
+ * producción del kardex del ERP (desde dic-2026). Las compras nunca cuentan como salida.
  */
 
 const NIVELES = [
@@ -36,10 +36,10 @@ const NIVELES = [
   { dim: 'articulo',     singular: 'Artículo',     plural: 'Artículos' },
 ]
 const ESTADOS = {
-  activo:       { nombre: 'Activo',       color: '#059669', ayuda: 'Venta comercial observada y cobertura de hasta 180 días' },
+  activo:       { nombre: 'Activo',       color: '#059669', ayuda: 'Se vende o se consume y el stock alcanza para hasta 180 días' },
   lento:        { nombre: 'Lento',        color: '#F59E0B', ayuda: 'Se mueve, pero el stock alcanza para más de 180 días' },
-  por_validar:  { nombre: 'Consumo por validar', color: '#64748b', ayuda: 'Sin salidas de producción disponibles; no se infiere consumo por las compras' },
-  inmovilizado: { nombre: 'Inmovilizado', color: '#DC2626', ayuda: 'Artículo con venta directa registrada y sin venta comercial en 180 días' },
+  por_validar:  { nombre: 'Consumo por validar', color: '#64748b', ayuda: 'Sin datos de salida; se conserva en el total sin clasificar' },
+  inmovilizado: { nombre: 'Inmovilizado', color: '#DC2626', ayuda: 'Sin venta ni consumo en producción en 180 días' },
 }
 const CLASES = { materia_prima: 'Materia prima', producto: 'Producto', consumo: 'Consumo / gasto', sin_movimiento: 'Sin trazabilidad' }
 const TRAMOS = [
@@ -97,7 +97,8 @@ function Estado({ estado }) {
 
 function ultimoMovimiento(a) {
   if (a.clase === 'producto') return a.dias_sin_mov !== null ? `Venta hace ${fmtDias(a.dias_sin_mov)}` : 'Sin ventas'
-  return 'Consumo por validar'
+  if (a.estado === 'por_validar') return 'Consumo por validar'
+  return a.dias_sin_mov !== null ? `Salida hace ${fmtDias(a.dias_sin_mov)}` : 'Sin salidas desde 2023'
 }
 
 export default function InventarioQuieto() {
@@ -233,9 +234,9 @@ export default function InventarioQuieto() {
               <p className="text-xs text-[var(--text-muted)] mt-1">{t.total > 0 ? ((t.lento / t.total) * 100).toFixed(1) : 0}% del inventario</p>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label flex items-center gap-1">Consumo por validar <Leyenda k="por_validar" /></span>
-              <p className="kpi-value" style={{ color: ESTADOS.por_validar.color }}>{fmtM(t.por_validar)}</p>
-              <p className="text-xs text-[var(--text-muted)] mt-1">{fmtInt(t.articulos_por_validar)} artículos · {dec2(t.pct_por_validar)}% del inventario</p>
+              <span className="kpi-label flex items-center gap-1">Activo <Leyenda k="activo" /></span>
+              <p className="kpi-value" style={{ color: ESTADOS.activo.color }}>{fmtM(t.activo)}</p>
+              <p className="text-xs text-[var(--text-muted)] mt-1">{t.total > 0 ? ((t.activo / t.total) * 100).toFixed(1) : 0}% del inventario</p>
             </div>
             <div className="kpi-card">
               <span className="kpi-label flex items-center gap-1">Cobertura <Leyenda k="cobertura" /></span>
@@ -253,7 +254,7 @@ export default function InventarioQuieto() {
           <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
             De los <strong>{fmtM(t.total)}</strong> en inventario{path.length ? <> de <strong>{titulo}</strong></> : ''},{' '}
             <strong>{fmtM(t.quieto)} ({dec2(t.pct_quieto)}%)</strong> están quietos <Leyenda k="quieto" />: {fmtM(t.inmovilizado)} inmovilizados y {fmtM(t.lento)} de rotación lenta.
-            {' '}Otros <strong>{fmtM(t.por_validar)} ({dec2(t.pct_por_validar)}%)</strong> tienen el consumo por validar: faltan las salidas de producción. Ese valor sigue incluido en inventario y no se clasifica como activo ni quieto.
+            {t.por_validar > 0 && <>{' '}Otros <strong>{fmtM(t.por_validar)} ({dec2(t.pct_por_validar)}%)</strong> no tienen datos de salida: siguen en el inventario sin clasificarse.</>}
             {!esHoja && filas[0] && filas[0].quieto > 0 && (
               <> La {nivel.singular.toLowerCase()} con más capital quieto es <strong>{filas[0].nombre}</strong> ({fmtM(filas[0].quieto)}, {filas[0].participacion_quieto}% del total quieto)
               {filas[0].dias_cobertura ? <>, con stock para {fmtDias(filas[0].dias_cobertura)}</> : ''}.</>
@@ -369,10 +370,10 @@ export default function InventarioQuieto() {
       {/* Antigüedad + tipo */}
       {!cargando && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Seccion icon={ClockIcon} titulo="Tiempo desde la última venta directa" subtitulo={<>Valor del stock según su última venta; consumo de producción pendiente por separado <Leyenda k="antiguedad" /></>}>
+          <Seccion icon={ClockIcon} titulo="Tiempo desde la última salida" subtitulo={<>Valor del stock según su última venta (producto) o salida a producción (materia prima) <Leyenda k="antiguedad" /></>}>
             <Antiguedad data={d.antiguedad} />
           </Seccion>
-          <Seccion icon={CubeIcon} titulo="¿Qué tipo de inventario es?" subtitulo={<>Venta directa observada, compras sin venta directa o trazabilidad pendiente <Leyenda k="tipo" /></>}>
+          <Seccion icon={CubeIcon} titulo="¿Qué tipo de inventario es?" subtitulo={<>Producto terminado, materia prima o consumo, y su estado <Leyenda k="tipo" /></>}>
             <PorClase data={d.por_clase_estado} />
           </Seccion>
         </div>
@@ -387,7 +388,7 @@ export default function InventarioQuieto() {
           accion={
             <div className="flex items-center gap-2 flex-wrap">
               <div className="flex rounded-md border border-[var(--border-default)] overflow-hidden text-xs">
-                {[['', q ? 'Todos' : 'Quietos'], ['inmovilizado', 'Inmovilizados'], ['lento', 'Lentos'], ['activo', 'Activos'], ['por_validar', 'Consumo por validar']].map(([id, label]) => (
+                {[['', q ? 'Todos' : 'Quietos'], ['inmovilizado', 'Inmovilizados'], ['lento', 'Lentos'], ['activo', 'Activos'], ...(t?.por_validar > 0 || estadoLista === 'por_validar' ? [['por_validar', 'Consumo por validar']] : [])].map(([id, label]) => (
                   <button key={id} onClick={() => setEstadoLista(id)} className={`px-2 py-1 ${estadoLista === id ? 'bg-[#001639] text-white' : 'hover:bg-[var(--bg-secondary)]'}`}>{label}</button>
                 ))}
               </div>
@@ -452,9 +453,9 @@ export default function InventarioQuieto() {
       )}
 
       <p className="text-xs text-[var(--text-muted)]">
-        Inmovilizado: artículo con venta directa registrada, sin venta comercial en 180 días.
-        Lento: cobertura comercial superior a 180 días. Sin consumo de producción disponible: consumo por validar.
-        Las compras no se usan como consumo; una falta de venta directa no demuestra falta de transformación.
+        Inmovilizado: sin salida en 180 días. Lento: el stock alcanza para más de 180 días al ritmo de salida.
+        Producto terminado se mide con su venta; materia prima con su consumo en producción (kardex del ERP).
+        Las compras, los ajustes de conteo y los traslados entre bodegas no cuentan como salida.
         Es la foto del inventario al corte; no depende del filtro de período.
       </p>
     </div>

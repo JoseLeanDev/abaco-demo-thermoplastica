@@ -24,7 +24,7 @@ export const ABCS = [
   { id: 'A', label: 'A', desc: '80% de la salida',   color: '#001639' },
   { id: 'B', label: 'B', desc: 'siguiente 15%',      color: '#3b82f6' },
   { id: 'C', label: 'C', desc: 'último 5%',          color: '#7dd3fc' },
-  { id: 'N', label: 'Sin salida medida', desc: 'sin costo vendido; puede tener consumo de producción pendiente', color: '#cbd5e1' },
+  { id: 'N', label: 'Sin salida medida', desc: 'sin venta ni consumo en producción en el período', color: '#cbd5e1' },
 ]
 export const ABC = Object.fromEntries(ABCS.map(a => [a.id, a]))
 

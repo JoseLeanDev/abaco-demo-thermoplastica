@@ -358,7 +358,7 @@ export const LEYENDAS = {
   },
   rotacion_inventario: {
     titulo: 'Rotación comercial de inventarios',
-    texto: <>Costo vendido anualizado ÷ inventario de artículos con venta directa observada. El stock sin consumo trazable sigue en el total, pero no se infiere rotación cero ni consumo a partir de compras.</>,
+    texto: <>Costo vendido anualizado ÷ inventario de producto terminado. Si la selección es solo materia prima, se usa su consumo en producción anualizado ÷ su inventario, medido con el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa). Las compras nunca se usan como consumo.</>,
   },
   mix_lineas: {
     titulo: 'Mix de líneas',
@@ -684,11 +684,11 @@ export const LEYENDAS = {
   },
   inv_dias: {
     titulo: 'Días de inventario comercial',
-    texto: <>Valor del stock de artículos con venta directa ÷ costo vendido diario. Se excluye de ambos lados el stock sin consumo trazable. Rotación = 365 ÷ días. El inventario total sigue incluyendo los materiales pendientes.</>,
+    texto: <>Valor del stock de producto terminado ÷ costo vendido diario. Si la selección es solo materia prima: su valor ÷ consumo diario en producción (kardex del ERP). No se suman ambos flujos: la materia prima consumida reaparece en el costo de ventas. Rotación = 365 ÷ días.</>,
   },
   inv_cobertura: {
     titulo: 'Cobertura por artículo',
-    texto: <>Valor en stock ÷ salida comercial diaria del período. Sin salida comercial medida no equivale a falta de transformación. Para materiales sin consumo trazable, la cobertura está por validar.</>,
+    texto: <>Valor en stock ÷ salida diaria del período. Producto terminado: costo vendido. Materia prima: consumo en producción + venta directa, según el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa).</>,
   },
   inv_objetivo: {
     titulo: 'Cobertura objetivo',
@@ -696,19 +696,19 @@ export const LEYENDAS = {
   },
   inv_quieto: {
     titulo: 'Capital quieto',
-    texto: <>Suma de estados lento e inmovilizado para artículos con venta directa observada. Los insumos sin consumo trazable se muestran como Consumo por validar y no se incluyen como activos ni quietos.</>,
+    texto: <>Suma de estados lento e inmovilizado. Producto terminado se mide con su costo vendido; materia prima, con su consumo en producción del kardex del ERP.</>,
   },
   inv_exceso: {
-    titulo: 'Exceso de inventario comercial',
-    texto: <>Para artículos con venta directa: valor en stock − salida comercial diaria × objetivo, si es positivo. Los materiales sin salidas de producción disponibles no generan exceso automático. El inventario total conserva su valor.</>,
+    titulo: 'Exceso de inventario',
+    texto: <>Valor en stock − salida diaria × objetivo, si es positivo. La salida es el costo vendido (producto terminado) o el consumo en producción + venta del kardex (materia prima). Las compras no cuentan como salida.</>,
   },
   inv_quiebre: {
     titulo: 'Quiebre de stock',
-    texto: <>Artículo con venta directa recurrente, en cero, sin tránsito: ventas en al menos 3 de los últimos 6 meses y alguna en los últimos 90 días. Sin consumos de producción disponibles no se infiere quiebre de materia prima por sus compras.</>,
+    texto: <>Artículo en cero, sin tránsito, con demanda recurrente: salida en al menos 3 de los últimos 6 meses y alguna en los últimos 90 días. Producto terminado: ventas. Materia prima: consumo en producción del kardex del ERP (las compras no cuentan); no incluye material que se produce en planta (cortes e intermedios), que se fabrica al consumirse.</>,
   },
   inv_abc: {
-    titulo: 'Clasificación ABC comercial',
-    texto: <>Pareto por costo vendido en el período: A suma el primer 80%, B el siguiente 15% y C el resto. Sin salida medida incluye artículos sin costo vendido y materiales cuyo consumo de producción no está disponible; no significa que no se utilicen.</>,
+    titulo: 'Clasificación ABC',
+    texto: <>Pareto por salida del período: A suma el primer 80%, B el siguiente 15% y C el resto. La salida es el costo vendido (producto terminado) o el consumo en producción + venta del kardex (materia prima). Sin salida medida = no salió nada en el período.</>,
   },
   inv_matriz_abc: {
     titulo: 'Matriz ABC × cobertura',
@@ -1061,7 +1061,7 @@ export const LEYENDAS = {
         <li><strong>Fórmula:</strong> costo de ventas ÷ inventario promedio, ambos a costo.</li>
         <li>El costo de ventas del período se lleva a un año (× 365 ÷ días del período) para comparar períodos de distinto largo.</li>
       </L>
-      <Nota>Más alto es mejor: 4× significa que el inventario se renueva cada 3 meses. Un grupo que solo tiene materia prima se mide con lo que se compra para reponerla (ver “Rotación por tipo”).</Nota>
+      <Nota>Más alto es mejor: 4× significa que el inventario se renueva cada 3 meses. Un grupo que solo tiene materia prima se mide con su consumo en producción del kardex del ERP (ver “Rotación por tipo”); nunca con las compras.</Nota>
     </>,
   },
   dias_inventario_rot: {
@@ -1084,11 +1084,11 @@ export const LEYENDAS = {
   },
   rotacion_por_tipo: {
     titulo: 'Rotación por tipo',
-    texto: <>Costo de ventas para los artículos con venta directa. El consumo de materias primas está por validar; sus compras no sustituyen salidas de producción.</>,
+    texto: <>Producto terminado: costo de ventas ÷ inventario promedio. Materia prima: consumo en producción del período ÷ inventario promedio, medido con el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa).</>,
   },
   salida_articulo: {
-    titulo: 'Salida comercial por artículo',
-    texto: <>Costo vendido en el período. Sin consumos de producción disponibles, la salida de materia prima permanece pendiente, aunque haya compras.</>,
+    titulo: 'Salida por artículo',
+    texto: <>Producto terminado: costo vendido en el período. Materia prima: consumo en producción + venta directa del período, según el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa). Las compras no cuentan como salida.</>,
   },
   inventario_vs_costo: {
     titulo: 'Peso en inventario vs en costo de ventas',
@@ -1098,12 +1098,12 @@ export const LEYENDAS = {
     </>,
   },
   sin_salida: {
-    titulo: 'Sin venta comercial medida',
-    texto: <>Artículos con venta directa en su historia pero sin costo vendido en el período. No incluye como inmovilizados los materiales con consumo por validar.</>,
+    titulo: 'Sin salida medida',
+    texto: <>Artículos con stock que no tuvieron salida en el período: ni costo vendido (producto terminado) ni consumo en producción o venta en el kardex (materia prima).</>,
   },
   distribucion_rotacion: {
-    titulo: 'Cobertura comercial',
-    texto: <>Stock según su costo vendido diario. Sin salida medida incluye códigos sin costo vendido y materiales con consumo de producción pendiente. No demuestra que no se transformen.</>,
+    titulo: 'Cobertura del inventario',
+    texto: <>Stock según su salida diaria: costo vendido para producto terminado, consumo en producción + venta del kardex para materia prima. Sin salida medida = no salió nada en el período.</>,
   },
   salida_mensual: {
     titulo: 'Ventas a costo y compras mensuales',
@@ -1177,27 +1177,27 @@ export const LEYENDAS = {
   },
   por_validar: {
     titulo: 'Consumo por validar',
-    texto: <>Stock conservado en el inventario total, sin trazabilidad de sus salidas a producción. No se clasifica como activo, lento, inmovilizado ni exceso usando ventas o recompras. Falta relacionar el insumo con el producto transformado y su consumo.</>,
+    texto: <>Stock sin forma de medir su salida. Desde dic-2026 la materia prima se mide con el kardex del ERP (consumo en producción), así que este estado ya no debería aparecer; si aparece, el artículo no tiene datos de salida y se conserva en el total sin clasificarse.</>,
   },
   inmovilizado: {
     titulo: 'Inmovilizado',
-    texto: <>Artículos con venta directa registrada, sin venta comercial en los últimos 180 días. No incluye insumos sin trazabilidad de consumo. Esta señal comercial no demuestra ausencia de uso en producción.</>,
+    texto: <>Stock sin ninguna salida en los últimos 180 días. Producto terminado: sin venta. Materia prima: sin consumo en producción ni venta en el kardex del ERP (los ajustes de conteo y los traslados entre bodegas no cuentan como salida).</>,
   },
   lento: {
     titulo: 'Lento',
-    texto: <>Artículos con venta directa observada cuyo stock supera 180 días al ritmo de costo vendido. Las compras no se utilizan como consumo de materias primas.</>,
+    texto: <>Stock que supera 180 días al ritmo de salida de los últimos 180 días: costo vendido (producto terminado) o consumo en producción + venta del kardex (materia prima). Las compras no cuentan como salida.</>,
   },
   activo: {
     titulo: 'Activo',
-    texto: <>Artículos con venta directa observada y cobertura comercial de hasta 180 días. El stock con consumo pendiente de validar se muestra por separado.</>,
+    texto: <>Stock con cobertura de hasta 180 días al ritmo de salida de los últimos 180 días: costo vendido (producto terminado) o consumo en producción + venta del kardex (materia prima).</>,
   },
   quieto: {
     titulo: 'Capital quieto',
     texto: <>Capital quieto = inmovilizado + lento. <br />% quieto = capital quieto ÷ inventario a costo.</>,
   },
   cobertura: {
-    titulo: 'Cobertura comercial (días)',
-    texto: <>Valor del stock evaluable ÷ costo vendido diario de los últimos 180 días. El stock sin salidas de producción disponibles no entra en esta cobertura. Las compras no equivalen a consumo.</>,
+    titulo: 'Cobertura (días)',
+    texto: <>Valor del stock ÷ salida diaria de los últimos 180 días: costo vendido para producto terminado y consumo en producción + venta del kardex del ERP para materia prima. Las compras no equivalen a consumo.</>,
   },
   unidades: {
     titulo: 'Unidades en stock',
@@ -1218,8 +1218,8 @@ export const LEYENDAS = {
     </>,
   },
   antiguedad: {
-    titulo: 'Tiempo desde la última venta directa',
-    texto: <>Días desde la última venta registrada del código. Para artículos sin venta directa, el consumo está por validar; la fecha de compra no se usa como fecha de salida ni como edad del stock.</>,
+    titulo: 'Tiempo desde la última salida',
+    texto: <>Días desde la última venta registrada (producto terminado) o desde la última salida a producción o venta en el kardex (materia prima). La fecha de compra no se usa como fecha de salida.</>,
   },
   corte: {
     titulo: 'Foto al corte',

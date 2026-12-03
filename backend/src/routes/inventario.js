@@ -310,8 +310,8 @@ router.get('/detalle', async (req, res) => {
 //
 //   - Stock y valor: foto más reciente del ERP.
 //   - Salida del período: producto → costo de ventas (mismo criterio de margen
-//     que el resto del sitio); materia prima → lo comprado (se consume en
-//     producción y se repone). Igual que Rotación de inventarios.
+//     que el resto del sitio); materia prima → consumo en producción + venta del
+//     kardex. Igual que Rotación de inventarios.
 //   - Cobertura = valor ÷ salida diaria del período.
 //   - ABC por salida: A = artículos que suman el 80% de la salida, B = siguiente
 //     15%, C = último 5%, N = sin salida en el período. Se calcula sobre todo el
@@ -320,6 +320,8 @@ router.get('/detalle', async (req, res) => {
 //     meses) y salida en los últimos 90 días.
 //   - Clase y estado (activo / lento / inmovilizado): vista analitica.v_inventario_salud,
 //     igual que Capital inmovilizado.
+//   - Salida: producto = costo de ventas; materia prima y consumo = consumo en producción +
+//     venta del kardex (analitica.v_kardex_salida). Las compras nunca cuentan como salida.
 // Caché 5 min por rango de fechas.
 // =========================================================================
 const NOMBRE_PROV = `REGEXP_REPLACE(p.nombre, '^[A-Za-z]*[0-9][0-9A-Za-z]*-', '')`;
@@ -374,6 +376,18 @@ router.get('/analitica', async (req, res) => {
           WHERE f.tipo_doc = 'FACT' AND NOT COALESCE(f.es_outlier_fecha, false)
             AND NOT COALESCE(f.es_gasto_operativo, false) AND f.fecha_emision <= CURRENT_DATE
           GROUP BY f.articulo_id
+        ), k AS (
+          SELECT codigo_articulo,
+                 COALESCE(SUM(salida) FILTER (WHERE fecha BETWEEN ${P.D} AND ${P.H}), 0) AS consumo,
+                 COALESCE(SUM(salida) FILTER (WHERE fecha > CURRENT_DATE - 90), 0)       AS consumo_90,
+                 COUNT(DISTINCT DATE_TRUNC('month', fecha))
+                   FILTER (WHERE fecha > CURRENT_DATE - 180 AND es_salida)               AS meses_consumo_6m,
+                 MAX(fecha) FILTER (WHERE es_salida)                                     AS ultima_salida,
+                 -- Entró como resultado de una orden de transformación (corte, laminado…)
+                 BOOL_OR(grupo = 'produccion' AND NOT es_salida AND fecha > CURRENT_DATE - 180) AS se_produce
+          FROM analitica.v_kardex_salida
+          WHERE grupo IN ('produccion', 'venta')
+          GROUP BY codigo_articulo
         ),
         -- La foto del ERP no trae proveedor: se toma el de mayor monto comprado en 24 meses
         prov AS (
@@ -401,6 +415,8 @@ router.get('/analitica', async (req, res) => {
                COALESCE(v.ventas_90, 0) AS ventas_90, COALESCE(v.meses_venta_6m, 0) AS meses_venta_6m, v.ultima_venta,
                COALESCE(c.compras, 0) AS compras, COALESCE(c.unidades, 0) AS unidades_compradas,
                COALESCE(c.compras_90, 0) AS compras_90, COALESCE(c.meses_compra_6m, 0) AS meses_compra_6m, c.ultima_compra,
+               COALESCE(k.consumo, 0) AS consumo, COALESCE(k.consumo_90, 0) AS consumo_90,
+               COALESCE(k.meses_consumo_6m, 0) AS meses_consumo_6m, k.ultima_salida, COALESCE(k.se_produce, false) AS se_produce,
                ${NO_INVENTARIO} AS no_inventario
         FROM thermoplastica.dim_articulo a
         LEFT JOIN snap s ON s.articulo_id = a.articulo_id
@@ -409,9 +425,11 @@ router.get('/analitica', async (req, res) => {
         LEFT JOIN thermoplastica.dim_proveedor p ON p.proveedor_id = COALESCE(s.proveedor_id, pv.proveedor_id)
         LEFT JOIN v ON v.articulo_id = a.articulo_id
         LEFT JOIN c ON c.articulo_id = a.articulo_id
+        LEFT JOIN k ON k.codigo_articulo = a.codigo_articulo
         WHERE s.stock_actual > 0 OR s.stock_en_transito > 0
            OR (NOT ${NO_INVENTARIO} AND (COALESCE(v.ventas, 0) > 0 OR COALESCE(c.compras, 0) > 0
-                                         OR COALESCE(v.ventas_90, 0) > 0 OR COALESCE(c.compras_90, 0) > 0))
+                                         OR COALESCE(v.ventas_90, 0) > 0 OR COALESCE(c.compras_90, 0) > 0
+                                         OR COALESCE(k.consumo_90, 0) > 0))
       `),
       db.getAsync(`
         SELECT (SELECT COUNT(*) FROM thermoplastica.fact_inventario_snapshot
@@ -428,12 +446,15 @@ router.get('/analitica', async (req, res) => {
       const ventas = num(r.ventas), compras = num(r.compras);
       // Sin stock hoy la vista de salud no trae clase: Tipo Uso del ERP; sin él, se deduce de la historia
       const clase = r.clase || r.clase_erp || (r.ultima_venta ? 'producto' : r.ultima_compra ? 'materia_prima' : 'sin_movimiento');
-      const salida = clase === 'producto' ? num(r.cogs) : null;
-      const salida90 = clase === 'producto' ? num(r.ventas_90) : 0;
-      const meses6m = parseInt(clase === 'producto' ? r.meses_venta_6m : r.meses_compra_6m) || 0;
+      const esProducto = clase === 'producto';
+      // Materia prima y consumo: salida = consumo en producción + venta del kardex
+      const consumo = esProducto ? null : Math.max(num(r.consumo), 0);
+      const salida = esProducto ? num(r.cogs) : consumo;
+      const salida90 = esProducto ? num(r.ventas_90) : num(r.consumo_90);
+      const meses6m = parseInt(esProducto ? r.meses_venta_6m : r.meses_consumo_6m) || 0;
       const valor = num(r.valor);
       const stock = num(r.stock);
-      const ultimaMov = clase === 'producto' ? r.ultima_venta : null;
+      const ultimaMov = esProducto ? r.ultima_venta : r.ultima_salida;
       return {
         codigo: r.codigo, descripcion: r.descripcion,
         categoria: r.categoria, subcategoria: r.subcategoria, sublinea: r.sublinea,
@@ -446,14 +467,16 @@ router.get('/analitica', async (req, res) => {
         ventas: Math.round(ventas), unidades_vendidas: num(r.unidades_vendidas),
         compras: Math.round(compras), unidades_compradas: num(r.unidades_compradas),
         salida: salida === null ? null : Math.round(salida),
-        // Sin consumos de producción no se estima salida a partir de compras.
-        cogs: clase === 'producto' ? Math.round(num(r.cogs)) : 0,
-        consumo_mp: null,
-        meses_demanda_6m: clase === 'producto' ? meses6m : null,
+        // Las compras no son salida: la materia prima se mide con su consumo del kardex.
+        cogs: esProducto ? Math.round(num(r.cogs)) : 0,
+        consumo_mp: consumo === null ? null : Math.round(consumo),
+        meses_demanda_6m: meses6m,
         dias_cobertura: salida > 0 ? Math.round(valor / (salida / P.dias)) : null,
         // Mucho se fabrica contra pedido (stock 0 es normal): solo cuenta como quiebre si la
-        // demanda es recurrente (≥ 3 de los últimos 6 meses), hubo salida en 90 días y no hay tránsito
-        quiebre: stock <= 0 && num(r.transito) <= 0 && salida90 > 0 && meses6m >= 3 && !r.no_inventario,
+        // demanda es recurrente (≥ 3 de los últimos 6 meses), hubo salida en 90 días y no hay tránsito.
+        // Materia prima que se produce en planta (cortes, intermedios) no cuenta: se hace al consumirla.
+        quiebre: stock <= 0 && num(r.transito) <= 0 && salida90 > 0 && meses6m >= 3 && !r.no_inventario
+          && (esProducto || !r.se_produce),
         ultima_venta: fecha(r.ultima_venta), ultima_compra: fecha(r.ultima_compra),
         dias_sin_mov: diasDesde(ultimaMov),
         no_inventario: !!r.no_inventario,

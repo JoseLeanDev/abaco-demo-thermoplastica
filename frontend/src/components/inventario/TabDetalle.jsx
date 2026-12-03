@@ -162,7 +162,7 @@ export default function TabDetalle({ filas, dias, objetivo, vista, setVista }) {
                 <td className={`${td} text-right tabular-nums font-semibold`}>{f.valor > 0 ? fmtM(f.valor) : '—'}</td>
                 <td className={`${td} text-right tabular-nums text-[var(--text-secondary)]`}>{f.salida > 0 ? fmtM(f.salida_mes) : '—'}</td>
                 <td className={`${td} text-right tabular-nums font-medium ${colorDias(f.dias_cobertura)}`}>
-                  {f.valor > 0 ? (f.dias_cobertura === null ? (f.estado === 'por_validar' ? 'por validar' : 'sin venta medida') : fmtDias(f.dias_cobertura)) : '—'}
+                  {f.valor > 0 ? (f.dias_cobertura === null ? (f.estado === 'por_validar' ? 'por validar' : f.clase === 'producto' ? 'sin venta medida' : 'sin consumo') : fmtDias(f.dias_cobertura)) : '—'}
                 </td>
                 <td className={`${td} text-right tabular-nums ${f.exceso > 0 ? 'text-amber-600 font-semibold' : 'text-[var(--text-muted)]'}`}>{f.exceso > 0 ? fmtM(f.exceso) : '—'}</td>
                 <td className={`${td} text-right tabular-nums text-[var(--text-secondary)]`}>{fmtDias(f.dias_sin_mov)}</td>

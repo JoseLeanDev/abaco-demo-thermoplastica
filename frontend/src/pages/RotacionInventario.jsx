@@ -34,8 +34,8 @@ import { dec2 } from '../components/analisis/formato'
  *   Días de inventario = 365 ÷ rotación
  *
  * La materia prima no se vende: a nivel artículo (y en grupos que solo tienen
- * materia prima) su salida es lo comprado en el período, como aproximación del
- * consumo. Ver /api/analisis/rotacion-inventario.
+ * materia prima) su salida es el consumo en producción + venta del kardex del ERP.
+ * Las compras nunca son salida. Ver /api/analisis/rotacion-inventario.
  */
 
 const NIVELES = [
@@ -225,7 +225,7 @@ export default function RotacionInventario() {
 
       {isError && <div className="card p-8 text-center text-sm text-[var(--text-muted)]">No se pudo calcular la rotación. Intenta de nuevo.</div>}
 
-      {t?.consumo_por_validar > 0 && <p className="rounded-lg border border-[var(--border-default)] p-4 text-sm text-[var(--text-secondary)]">{fmtM(t.consumo_por_validar)} de inventario tiene consumo de producción por validar. Se conserva en el total y se excluye del cálculo de rotación comercial.</p>}
+      {t?.consumo_por_validar > 0 && <p className="rounded-lg border border-[var(--border-default)] p-4 text-sm text-[var(--text-secondary)]">{fmtM(t.consumo_por_validar)} de inventario no tiene datos de salida. Se conserva en el total y se excluye del cálculo de rotación.</p>}
 
       {/* KPIs */}
       <div className={`grid grid-cols-2 lg:grid-cols-4 gap-4 ${isPreviousData ? 'opacity-60' : ''}`}>
@@ -247,8 +247,14 @@ export default function RotacionInventario() {
               <div className="kpi-card">
                 <span className="kpi-label flex items-center gap-1">Consumo por validar <Leyenda k="salida_articulo" /></span>
                 <p className="kpi-value">N/D</p>
-                <p className="text-xs text-[var(--text-muted)] mt-1">Faltan salidas a producción; las compras no equivalen a consumo</p>
+                <p className="text-xs text-[var(--text-muted)] mt-1">Sin datos de salida; las compras no equivalen a consumo</p>
               </div>
+            ) : t.base_rotacion === 'consumo' ? (
+            <div className="kpi-card">
+              <span className="kpi-label flex items-center gap-1">Consumo en producción del período <Leyenda k="salida_articulo" /></span>
+              <p className="kpi-value">{fmtM(t.consumo_mp)}</p>
+              <p className="text-xs text-[var(--text-muted)] mt-1">salidas de bodega a órdenes de transformación (kardex)</p>
+            </div>
             ) : (
             <div className="kpi-card">
               <span className="kpi-label flex items-center gap-1">Costo de ventas del período <Leyenda k="costo_ventas_rot" /></span>
@@ -276,21 +282,21 @@ export default function RotacionInventario() {
           <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
             {t.rotacion > 0 ? <>
               El inventario{titulo ? <> de <strong>{titulo}</strong></> : ''} se renueva <strong>{fmtRot(t.rotacion)} al año</strong>: lo que hay en bodega alcanza para <strong>{fmtDias(t.dias)}</strong> al ritmo del período.
-            </> : <>No hay salida comercial suficiente para calcular la rotación{titulo ? <> de <strong>{titulo}</strong></> : ''}. El consumo en producción puede estar pendiente.</>}
+            </> : <>No hubo venta ni consumo en producción en el período para calcular la rotación{titulo ? <> de <strong>{titulo}</strong></> : ''}.</>}
             {!tipo && tipoProd?.rotacion > 0 && tipoMP?.rotacion > 0 && (
               <> El producto terminado rota {fmtRot(tipoProd.rotacion)} ({fmtDias(tipoProd.dias)}) y la materia prima {fmtRot(tipoMP.rotacion)} ({fmtDias(tipoMP.dias)}).</>
             )}
             {lento && (
               <> <strong>{lento.nombre}</strong> tiene el {dec2(lento.pct_inventario)}% del inventario pero el {dec2(lento.pct_cogs)}% del {flujo}: rota {fmtRot(lento.rotacion)} ({fmtDias(lento.dias)}).</>
             )}
-            {t.sin_salida_valor > 0 && <> {fmtM(t.sin_salida_valor)} están en {fmtInt(t.sin_salida_articulos)} artículos sin venta comercial medida en el período.</>}
+            {t.sin_salida_valor > 0 && <> {fmtM(t.sin_salida_valor)} están en {fmtInt(t.sin_salida_articulos)} artículos sin venta ni consumo en el período.</>}
           </p>
         </div>
       )}
 
       {/* Por tipo */}
       {!cargando && !tipo && d.por_tipo.length > 1 && (
-        <Seccion icon={CubeIcon} titulo="Rotación por tipo de inventario" subtitulo={<>La materia prima se mide con lo que se compra para reponerla <Leyenda k="rotacion_por_tipo" /></>}>
+        <Seccion icon={CubeIcon} titulo="Rotación por tipo de inventario" subtitulo={<>El producto terminado se mide con su costo de ventas; la materia prima con su consumo en producción <Leyenda k="rotacion_por_tipo" /></>}>
           <div className="overflow-x-auto -mx-5 px-5">
             <table className="w-full text-sm">
               <thead className="text-xs text-[var(--text-muted)]">
@@ -307,7 +313,7 @@ export default function RotacionInventario() {
                   <tr key={x.clase}>
                     <td className="py-2.5 pr-2">
                       <button onClick={() => setTipo(x.clase)} className="font-medium hover:underline text-left">{CLASES[x.clase]}</button>
-                      <p className="text-[11px] text-[var(--text-muted)]">{x.clase === 'producto' ? 'costo de ventas' : 'consumo de producción por validar'}</p>
+                      <p className="text-[11px] text-[var(--text-muted)]">{x.clase === 'producto' ? 'costo de ventas' : 'consumo en producción (kardex)'}</p>
                     </td>
                     <td className="py-2.5 px-2 text-right tabular-nums">
                       {fmtM(x.inventario)} <span className="text-xs text-[var(--text-muted)]">· {t.inventario > 0 ? Math.round(x.inventario / t.inventario * 100) : 0}%</span>
@@ -416,7 +422,7 @@ export default function RotacionInventario() {
                 </p>
               )}
               {filas.some(f => !f.cogs && f.consumo_mp > 0) && (
-                <p className="text-[11px] text-[var(--text-muted)] mt-2">* Solo materia prima: se mide con lo comprado en el período como aproximación del consumo.</p>
+                <p className="text-[11px] text-[var(--text-muted)] mt-2">* Solo materia prima: se mide con su consumo en producción del período (kardex del ERP).</p>
               )}
             </div>
           </>
@@ -445,10 +451,11 @@ export default function RotacionInventario() {
               <Tooltip contentStyle={tooltipStyle} formatter={(v, n) => [fmtQ(v), n]} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
               <Bar dataKey="cogs" name="Costo de ventas" fill="#10b981" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="consumo" name="Consumo en producción" fill="#3b82f6" radius={[3, 3, 0, 0]} />
               <Bar dataKey="compras" name="Compras" fill="#001639" radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
-          <p className="text-xs text-[var(--text-muted)] mt-2">Las compras son entradas; las salidas de producción todavía no están disponibles para conciliar la variación del inventario.</p>
+          <p className="text-xs text-[var(--text-muted)] mt-2">Compras = entradas. Consumo en producción = materiales que salieron de bodega a órdenes de transformación (kardex del ERP). Costo de ventas = producto vendido. No se suman: lo consumido reaparece en el costo de ventas.</p>
         </Seccion>
       )}
 
@@ -506,7 +513,7 @@ export default function RotacionInventario() {
                     <td className="py-2 px-2 text-right tabular-nums font-semibold">{fmtM(a.inventario)}</td>
                     <td className="py-2 px-2 text-right tabular-nums hidden sm:table-cell text-[var(--text-secondary)]">{a.salida > 0 ? fmtM(a.salida) : '—'}</td>
                     <td className={`py-2 px-2 text-right tabular-nums font-semibold ${tonoDias(a.dias)}`}>{fmtRot(a.rotacion)}</td>
-                    <td className={`py-2 pl-2 text-right tabular-nums whitespace-nowrap ${tonoDias(a.dias)}`}>{a.dias === null ? (a.clase === 'producto' ? 'sin venta medida' : 'por validar') : fmtDias(a.dias)}</td>
+                    <td className={`py-2 pl-2 text-right tabular-nums whitespace-nowrap ${tonoDias(a.dias)}`}>{a.dias === null ? (a.clase === 'producto' ? 'sin venta medida' : 'sin consumo') : fmtDias(a.dias)}</td>
                   </tr>
                 ))}
               </tbody>

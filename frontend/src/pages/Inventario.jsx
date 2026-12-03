@@ -122,7 +122,7 @@ export default function Inventario() {
               <p className="text-sm text-[var(--text-muted)]">
                 {cargando && !d ? 'Cargando…' : `${fmtInt(tot.skus)} artículos con stock · ${fmtInt(d?.catalogo)} en catálogo · foto del ${fmtFecha(d?.fecha_corte)}`}
               </p>
-              <PeriodoActivo nota="stock a hoy; salida comercial, cobertura y ABC del período; consumo de producción pendiente" className="mt-1" />
+              <PeriodoActivo nota="stock a hoy; salida (venta o consumo en producción), cobertura y ABC del período" className="mt-1" />
             </div>
           </div>
         </div>
@@ -189,7 +189,7 @@ export default function Inventario() {
           <Kpi
             titulo="Días de inventario" leyenda="inv_dias"
             valor={tot.dias_inventario !== null ? fmtInt(tot.dias_inventario) : '—'}
-            sub={tot.rotacion ? `Rota ${tot.rotacion}× al año${tot.base === 'consumo' ? ' · por consumo' : ''}` : 'Sin salida comercial medida'}
+            sub={tot.rotacion ? `Rota ${tot.rotacion}× al año${tot.base === 'consumo' ? ' · por consumo' : ''}` : 'Sin salida en el período'}
           />
           <Kpi
             titulo="Capital quieto" leyenda="inv_quieto"
@@ -201,7 +201,7 @@ export default function Inventario() {
             titulo={`Exceso sobre ${objetivo} días`} leyenda="inv_exceso"
             valor={tot.skus_evaluables > 0 ? fmtM(tot.exceso) : 'N/D'}
             onClick={() => setTab('accion')}
-            sub={tot.skus_evaluables > 0 ? `${dec2(tot.pct_exceso)}% del stock · ${fmtInt(tot.skus_exceso)} SKUs` : 'Consumo de producción pendiente'}
+            sub={tot.skus_evaluables > 0 ? `${dec2(tot.pct_exceso)}% del stock · ${fmtInt(tot.skus_exceso)} SKUs` : 'Sin salida medida'}
           />
           <Kpi
             titulo="Quiebres de stock" leyenda="inv_quiebre"
@@ -215,8 +215,8 @@ export default function Inventario() {
       {tot.por_validar > 0 && (
         <div className="rounded-lg border border-slate-300 bg-slate-50 dark:bg-slate-900/30 p-4 text-sm text-[var(--text-secondary)]">
           <strong>{fmtM(tot.por_validar)} · Consumo por validar.</strong>{' '}
-          Las vistas disponibles no muestran sus salidas a producción. Este stock sigue dentro del inventario,
-          pero no se considera activo, lento, inmovilizado ni exceso por falta de venta o recompra.
+          Estos artículos no tienen datos de salida (ni venta ni consumo en producción en el kardex). Siguen dentro
+          del inventario, pero no se clasifican como activos, lentos, inmovilizados ni exceso.
           <button className="ml-2 underline" onClick={() => irDetalle({ rapido: 'estado_por_validar' })}>Ver artículos</button>
         </div>
       )}

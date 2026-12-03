@@ -76,6 +76,7 @@ const cliLista = (A) => `cliente_id IN (SELECT cliente_id FROM thermoplastica.di
 const porCliente = (A) => [A.vendedores && cliIn(A), A.clientes && cliLista(A)].filter(Boolean).join(' AND ') || null;
 
 const porLinea = (A) => (A.lineas ? artIn(A) : null);
+const porCodigo = (A) => (A.lineas ? `codigo_articulo IN (SELECT codigo_articulo FROM thermoplastica.dim_articulo WHERE marca = ANY(${arr(A.lineas)}))` : null);
 const porLineaYVendedor = (A) => [A.lineas && artIn(A), A.vendedores && vendIn(A), A.clientes && cliLista(A)].filter(Boolean).join(' AND ') || null;
 
 // tabla → condición según el alcance (null = no se recorta)
@@ -94,6 +95,10 @@ const TABLAS = {
   'analitica.hist_inventario':               porLinea,
   'analitica.v_inventario':                  porLinea,
   'analitica.v_inventario_salud':            porLinea,
+  // El kardex no trae articulo_id: se recorta por código contra las marcas del alcance
+  'thermoplastica.fact_kardex_movimiento':   porCodigo,
+  'analitica.v_kardex_salida':               porCodigo,
+  'analitica.v_salida_articulo':             porCodigo,
   'analitica.v_compras':                     (A) => (A.lineas ? descIn(A) : null),
   'analitica.v_ventas_mensuales':            (A) => (A.lineas ? descIn(A) : null),
   'thermoplastica.fact_cxc_snapshot_diario': (A) => [A.vendedores && vendIn(A), A.clientes && cliLista(A)].filter(Boolean).join(' AND ') || null,

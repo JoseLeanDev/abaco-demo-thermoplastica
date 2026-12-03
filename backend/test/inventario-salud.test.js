@@ -52,3 +52,34 @@ test('las alertas de exceso y rotación no usan las compras como consumo', async
   assert.equal(mixto.exceso, 100);
   assert.equal(mixto.quieto, 0);
 });
+
+test('la materia prima con consumo del kardex se evalúa con su propia salida', async () => {
+  const { excesoDe, resumir } = await import('../../frontend/src/components/inventario/metricas.mjs');
+  // 1,000 de stock que se consume a 10 por día (1,000 en 100 días)
+  const mp = { clase: 'materia_prima', estado: 'activo', valor: 1000, valor_transito: 0,
+    compras: 50000, salida: 1000, cogs: 0, consumo_mp: 1000, quiebre: false };
+  assert.equal(excesoDe(mp, 100, 90), 100);          // 100 días de cobertura vs objetivo 90
+  const solo = resumir([mp], 100, 90);
+  assert.equal(solo.base, 'consumo');
+  assert.equal(solo.consumo, 1000);
+  assert.equal(solo.dias_inventario, 100);           // no usa las compras (50,000)
+  assert.equal(solo.por_validar, 0);
+  // Con producto en la selección manda el costo de ventas; el consumo no se suma al flujo
+  const producto = { clase: 'producto', estado: 'activo', valor: 2000, valor_transito: 0, salida: 1000, cogs: 1000, quiebre: false };
+  const mixto = resumir([mp, producto], 100, 90);
+  assert.equal(mixto.base, 'costo_ventas');
+  assert.equal(mixto.dias_inventario, 200);
+  assert.equal(mixto.exceso, 100 + 1100);
+});
+
+test('capital inmovilizado cuenta la cobertura de materia prima medida por el kardex', () => {
+  const r = resumirInv([
+    fila('materia_prima', 'lento', 3000, 300),
+    fila('materia_prima', 'inmovilizado', 1000),
+    fila('producto', 'activo', 1000, 100),
+  ]);
+  assert.equal(r.por_validar, 0);
+  assert.equal(r.quieto, 4000);
+  assert.equal(r.valor_evaluable, 5000);
+  assert.equal(r.dias_cobertura, 250);               // 5,000 ÷ (10 + 10) por día
+});

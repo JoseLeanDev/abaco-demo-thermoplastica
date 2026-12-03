@@ -870,7 +870,7 @@ async function inventarioSalud(db) {
     db.allAsync(`
       SELECT s.articulo_id, s.codigo_articulo, s.articulo, s.clase, s.estado, s.stock_actual,
              s.valor_inventario, s.dias_cobertura, s.ultima_venta, s.ultima_compra,
-             s.dias_sin_venta, s.dias_sin_compra,
+             s.dias_sin_venta, s.dias_sin_compra, CURRENT_DATE - s.ultima_salida AS dias_sin_salida,
              ${limpio('a.marca', 'Sin categoría')}       AS categoria,
              ${limpio('a.linea', 'Sin subcategoría')}    AS subcategoria,
              ${limpio('a.sublinea', 'Sin sublínea')}     AS sublinea
@@ -885,7 +885,9 @@ async function inventarioSalud(db) {
     t: Date.now(),
     corte: corte?.f,
     filas: filas.map(r => {
-      const dias = r.clase === 'producto' ? num(r.dias_sin_venta) : null;
+      // Producto: días sin venta. Materia prima y consumo: días desde su última salida a
+      // producción o venta en el kardex. La compra nunca cuenta como salida.
+      const dias = r.clase === 'producto' ? num(r.dias_sin_venta) : num(r.dias_sin_salida);
       return {
         ...r,
         valor: Number(r.valor_inventario) || 0,
@@ -893,7 +895,6 @@ async function inventarioSalud(db) {
         dias_cobertura: num(r.dias_cobertura),
         dias_sin_venta: num(r.dias_sin_venta),
         dias_sin_compra: num(r.dias_sin_compra),
-        // Solo conocemos la salida comercial; la compra no acredita consumo de producción.
         dias_sin_mov: dias,
       };
     }),
@@ -1008,9 +1009,9 @@ router.get('/inventario-quieto', async (req, res) => {
 //   costo de ventas ya incluye la materia prima consumida, así que no se le suman
 //   las compras de materia prima (sería contarla dos veces).
 // - Un artículo de materia prima no se vende: se consume en producción. Para
-//   él (y para un grupo que solo tiene materia prima) la salida es lo COMPRADO en
-//   el período, como aproximación del consumo (lo que se consume se repone).
-//   Sin esto, el ~60% del inventario saldría con rotación cero.
+//   él (y para un grupo que solo tiene materia prima) la salida es su consumo en
+//   producción + venta directa del kardex del ERP (analitica.v_kardex_salida, desde
+//   la migración 035). Las compras NO se usan como consumo.
 // - Costo de ventas por artículo: mismo criterio que el resto del sitio (margen
 //   solo con líneas con costo); si el artículo no tiene ninguna línea con costo
 //   se usa el margen global del período.
@@ -1036,7 +1037,7 @@ async function salidaPorArticulo(db, P) {
   const limpio = (e, vacio) => `COALESCE(NULLIF(TRIM(${e}), ''), '${vacio}')`;
   const enP = `f.fecha_emision BETWEEN ${P.D} AND ${P.H}`;
   const enPrev = `f.fecha_emision BETWEEN ${P.prevD} AND ${P.prevH}`;
-  const [filas, hist, serie] = await Promise.all([
+  const [filas, hist, serie, kardex] = await Promise.all([
     db.allAsync(`
       WITH g AS (
         SELECT ${M.pct('f', enP)} AS pct, ${M.pct('f', enPrev)} AS pct_prev
@@ -1084,21 +1085,36 @@ async function salidaPorArticulo(db, P) {
     // Salida mensual por artículo, 12 meses hasta el fin del período
     db.allAsync(`
       WITH m AS (SELECT date_trunc('month', ${P.H}) - interval '11 months' AS desde)
-      SELECT articulo_id, mes, SUM(cogs) AS cogs, SUM(compras) AS compras FROM (
+      SELECT articulo_id, mes, SUM(cogs) AS cogs, SUM(compras) AS compras, SUM(consumo) AS consumo FROM (
         SELECT f.articulo_id, to_char(f.fecha_emision, 'YYYY-MM') AS mes,
-               COALESCE(${M.costo('f')}, SUM(f.costo_total_facturado), 0) AS cogs, 0 AS compras
+               COALESCE(${M.costo('f')}, SUM(f.costo_total_facturado), 0) AS cogs, 0 AS compras, 0 AS consumo
         FROM thermoplastica.v_ventas_costeadas f, m
         WHERE f.tipo_doc = 'FACT' AND f.fecha_emision >= m.desde AND f.fecha_emision <= ${P.H}
         GROUP BY 1, 2
         UNION ALL
-        SELECT f.articulo_id, to_char(f.fecha_emision, 'YYYY-MM'), 0, SUM(f.total_sin_iva)
+        SELECT f.articulo_id, to_char(f.fecha_emision, 'YYYY-MM'), 0, SUM(f.total_sin_iva), 0
         FROM thermoplastica.fact_compras_linea f, m
         WHERE f.tipo_doc = 'FACT' AND NOT COALESCE(f.es_outlier_fecha, false) AND NOT COALESCE(f.es_gasto_operativo, false)
           AND f.fecha_emision >= m.desde AND f.fecha_emision <= LEAST(${P.H}, CURRENT_DATE)
         GROUP BY 1, 2
+        UNION ALL
+        -- Consumo en producción del kardex (salida de materiales a órdenes de transformación)
+        SELECT a.articulo_id, to_char(k.fecha, 'YYYY-MM'), 0, 0, SUM(k.salida)
+        FROM analitica.v_kardex_salida k
+        JOIN thermoplastica.dim_articulo a ON a.codigo_articulo = k.codigo_articulo, m
+        WHERE k.grupo = 'produccion' AND k.fecha >= m.desde AND k.fecha <= ${P.H}
+        GROUP BY 1, 2
       ) x GROUP BY 1, 2`),
+    // Consumo en producción + venta directa del kardex (para lo que no es producto)
+    db.allAsync(`
+      SELECT codigo_articulo,
+        COALESCE(SUM(salida) FILTER (WHERE fecha BETWEEN ${P.D} AND ${P.H}), 0)         AS consumo,
+        COALESCE(SUM(salida) FILTER (WHERE fecha BETWEEN ${P.prevD} AND ${P.prevH}), 0) AS consumo_prev
+      FROM analitica.v_kardex_salida
+      WHERE grupo IN ('produccion', 'venta') AND fecha BETWEEN LEAST(${P.D}, ${P.prevD}) AND GREATEST(${P.H}, ${P.prevH})
+      GROUP BY codigo_articulo`).catch(() => []),
   ]);
-  const r = { t: Date.now(), filas, hist, serie };
+  const r = { t: Date.now(), filas, hist, serie, kardex };
   cacheSalida.set(key, r);
   if (cacheSalida.size > 20) cacheSalida.delete(cacheSalida.keys().next().value);
   return r;
@@ -1110,24 +1126,32 @@ function resumirRot(rs, anual) {
   const inventario = suma('inventario');
   const salida = suma('salida');
   const cogs = suma('cogs');
-  const sinSalida = rs.filter(r => r.clase === 'producto' && r.inventario > 0 && r.salida <= 0);
-  const inventarioEvaluable = rs.filter(r => r.clase === 'producto').reduce((s, r) => s + r.inventario, 0);
+  const consumoMP = rs.reduce((s, r) => s + (r.consumo_mp || 0), 0);
+  const sinSalida = rs.filter(r => r.inventario > 0 && !(r.salida > 0));
+  const invProducto = rs.filter(r => r.clase === 'producto').reduce((s, r) => s + r.inventario, 0);
+  const cogsProducto = rs.filter(r => r.clase === 'producto').reduce((s, r) => s + r.cogs, 0);
+  const invNoProducto = inventario - invProducto;
   const rot = (sal, inv) => (inv > 0 ? Math.round(sal * anual / inv * 100) / 100 : null);
   const dias = (sal, inv) => (sal > 0 && inv > 0 ? Math.round(inv / (sal * anual / 365)) : null);
-  const base = cogs > 0 ? 'costo_ventas' : null;
-  const flujo = cogs;
+  // Con producto terminado en la selección: costo de ventas ÷ inventario de producto (rotación
+  // comercial). Solo materia prima / consumo: consumo del kardex ÷ su inventario. No se suman
+  // ambos flujos: la materia prima consumida reaparece en el costo de ventas del producto.
+  // (La materia prima que también se vende tiene costo de ventas, pero no define la base.)
+  const base = cogsProducto > 0 || invProducto > 0 ? 'costo_ventas' : consumoMP > 0 ? 'consumo' : null;
+  const flujo = base === 'consumo' ? consumoMP : cogs;
+  const inventarioEvaluable = base === 'consumo' ? invNoProducto : invProducto;
   return {
     articulos: rs.filter(r => r.inventario > 0).length,
     inventario: Math.round(inventario),
     inventario_hoy: Math.round(suma('inventario_hoy')),
     cogs: Math.round(cogs),
     cogs_prev: Math.round(suma('cogs_prev')),
-    consumo_mp: null,
-    consumo_por_validar: Math.round(inventario - inventarioEvaluable),
+    consumo_mp: Math.round(consumoMP),
+    consumo_por_validar: Math.round(rs.filter(r => r.salida === null).reduce((s, r) => s + r.inventario, 0)),
     base_rotacion: base,
     rotacion: base ? rot(flujo, inventarioEvaluable) : null,
     dias: dias(flujo, inventarioEvaluable),
-    // Salida artículo por artículo (costo de ventas o consumo de materia prima)
+    // Salida artículo por artículo (costo de ventas; consumo del kardex para materia prima)
     salida: Math.round(salida),
     sin_salida_valor: Math.round(sinSalida.reduce((s, r) => s + r.inventario, 0)),
     sin_salida_articulos: sinSalida.length,
@@ -1162,6 +1186,8 @@ router.get('/rotacion-inventario', async (req, res) => {
         cogs: 0, cogs_prev: 0, compras: 0, compras_prev: 0, ventas: 0, alguna_venta: false,
       });
     }
+    // El kardex solo completa artículos que ya están en la selección (stock o ventas/compras con alcance)
+    const consumoKardex = new Map(sal.kardex.map(k => [k.codigo_articulo, k]));
     for (const f of sal.filas) {
       const r = porCodigo.get(f.codigo_articulo) || {
         codigo_articulo: f.codigo_articulo, articulo: f.articulo, clase: null,
@@ -1180,9 +1206,11 @@ router.get('/rotacion-inventario', async (req, res) => {
       // Misma clasificación que capital inmovilizado: Tipo Uso del ERP; sin él, se deduce de la historia
       const clase = r.clase || r.clase_erp || (r.alguna_venta ? 'producto' : r.compras > 0 || r.compras_prev > 0 ? 'materia_prima' : 'sin_movimiento');
       const inventario = base.usa_inventario_hoy ? r.inventario_hoy : (promedio.get(r.articulo_id) || 0);
-      const salida = clase === 'producto' ? r.cogs : null;
-      const salida_prev = clase === 'producto' ? r.cogs_prev : null;
-      return { ...r, clase, inventario, salida, salida_prev, consumo_mp: null };
+      const k = consumoKardex.get(r.codigo_articulo);
+      const consumo = Math.max(Number(k?.consumo) || 0, 0);
+      const salida = clase === 'producto' ? r.cogs : consumo;
+      const salida_prev = clase === 'producto' ? r.cogs_prev : Math.max(Number(k?.consumo_prev) || 0, 0);
+      return { ...r, clase, inventario, salida, salida_prev, consumo_mp: clase === 'producto' ? null : consumo };
     }).filter(r => r.inventario > 0 || r.salida > 0);
 
     // Filtros de producto, búsqueda y tipo
@@ -1255,18 +1283,19 @@ router.get('/rotacion-inventario', async (req, res) => {
       })(),
     ];
 
-    // Salida mensual (costo de ventas y compras) de la selección
+    // Salida mensual (costo de ventas, consumo en producción y compras) de la selección
     const codigos = new Set(filas.map(r => r.articulo_id).filter(Boolean));
     const meses = new Map();
     for (const s of sal.serie) {
       if (!codigos.has(Number(s.articulo_id))) continue;
-      const m = meses.get(s.mes) || { mes: s.mes, cogs: 0, compras: 0 };
+      const m = meses.get(s.mes) || { mes: s.mes, cogs: 0, compras: 0, consumo: 0 };
       m.cogs += Number(s.cogs) || 0;
       m.compras += Number(s.compras) || 0;
+      m.consumo += Number(s.consumo) || 0;
       meses.set(s.mes, m);
     }
     const serie = [...meses.values()].sort((a, b) => a.mes.localeCompare(b.mes))
-      .map(m => ({ mes: m.mes, cogs: Math.round(m.cogs), compras: Math.round(m.compras) }));
+      .map(m => ({ mes: m.mes, cogs: Math.round(m.cogs), compras: Math.round(m.compras), consumo: Math.round(m.consumo) }));
 
     // Artículos de la selección: los de más inventario
     const articulos = conStock
@@ -1278,7 +1307,7 @@ router.get('/rotacion-inventario', async (req, res) => {
           codigo_articulo: r.codigo_articulo, articulo: r.articulo, clase: r.clase,
           categoria: r.categoria, subcategoria: r.subcategoria, sublinea: r.sublinea,
           stock_actual: r.stock_actual, inventario: Math.round(r.inventario), salida: r.salida === null ? null : Math.round(r.salida),
-          rotacion: r.clase === 'producto' && r.inventario > 0 ? Math.round(r.salida * anual / r.inventario * 100) / 100 : null,
+          rotacion: r.salida > 0 && r.inventario > 0 ? Math.round(r.salida * anual / r.inventario * 100) / 100 : null,
           dias: d === null ? null : Math.round(d),
           ultima_venta: r.ultima_venta, ultima_compra: r.ultima_compra,
         };
