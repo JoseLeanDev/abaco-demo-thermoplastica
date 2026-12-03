@@ -31,10 +31,10 @@ export function resumir(rs, dias, objetivo) {
     if (f.quiebre) { quiebres++; salidaQuiebres += f.salida }
   }
   const quieto = lento + inmovilizado
-  // Con producto en la selección: costo de ventas ÷ valor del producto (rotación comercial). Solo
-  // materia prima: consumo ÷ su valor. No se suman: lo consumido reaparece en el costo de ventas.
+  // Con producto en la selección: costo de ventas ÷ todo el valor medido (DIO: la materia prima
+  // termina en el costo de ventas). Solo materia prima: consumo ÷ su valor. Los flujos no se suman.
   const base = cogs > 0 || valorProducto > 0 ? 'costo_ventas' : consumo > 0 ? 'consumo' : null
-  const [flujo, valorBase] = base === 'consumo' ? [consumo, valorNoProducto] : [cogs, valorProducto]
+  const [flujo, valorBase] = base === 'consumo' ? [consumo, valorNoProducto] : [cogs, valorEvaluable]
   const diasInv = flujo > 0 && valorBase > 0 ? Math.round(valorBase / (flujo / dias)) : null
   return {
     articulos: rs.length, skus, skus_evaluables, valor, transito, unidades, unidades_transito, cogs, consumo, salida,

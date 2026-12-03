@@ -357,8 +357,8 @@ export const LEYENDAS = {
     texto: <>Compras sin IVA del período de artículos con categoría “Gastos de Operación” en el ERP. % = gastos ÷ ventas del período.</>,
   },
   rotacion_inventario: {
-    titulo: 'Rotación comercial de inventarios',
-    texto: <>Costo vendido anualizado ÷ inventario de producto terminado. Si la selección es solo materia prima, se usa su consumo en producción anualizado ÷ su inventario, medido con el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa). Las compras nunca se usan como consumo.</>,
+    titulo: 'Rotación de inventarios',
+    texto: <>Costo vendido anualizado ÷ inventario (producto terminado + materia prima: la materia prima termina convertida en costo de ventas). Si la selección es solo materia prima, se usa su consumo en producción anualizado ÷ su inventario, medido con el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa). Las compras nunca se usan como consumo.</>,
   },
   mix_lineas: {
     titulo: 'Mix de líneas',
@@ -683,8 +683,8 @@ export const LEYENDAS = {
     texto: <>Costo de ventas del artículo. Las salidas a producción no están disponibles y se muestran como pendientes; no se estiman a partir de las compras. Salida mensual = costo vendido ÷ días del período × 30.</>,
   },
   inv_dias: {
-    titulo: 'Días de inventario comercial',
-    texto: <>Valor del stock de producto terminado ÷ costo vendido diario. Si la selección es solo materia prima: su valor ÷ consumo diario en producción (kardex del ERP). No se suman ambos flujos: la materia prima consumida reaparece en el costo de ventas. Rotación = 365 ÷ días.</>,
+    titulo: 'Días de inventario',
+    texto: <>Valor de todo el stock (producto terminado + materia prima) ÷ costo vendido diario. Si la selección es solo materia prima: su valor ÷ consumo diario en producción (kardex del ERP). No se suman ambos flujos: la materia prima consumida reaparece en el costo de ventas. Rotación = 365 ÷ días.</>,
   },
   inv_cobertura: {
     titulo: 'Cobertura por artículo',
@@ -1065,7 +1065,7 @@ export const LEYENDAS = {
     </>,
   },
   dias_inventario_rot: {
-    titulo: 'Días de inventario comercial',
+    titulo: 'Días de inventario',
     texto: <>365 ÷ rotación comercial. Se calcula sobre artículos con venta directa observada. El DIO del ciclo de caja tiene otro alcance y no es necesariamente igual.</>,
   },
   costo_ventas_rot: {

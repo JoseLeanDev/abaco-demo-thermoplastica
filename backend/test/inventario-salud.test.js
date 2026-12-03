@@ -64,11 +64,11 @@ test('la materia prima con consumo del kardex se evalúa con su propia salida', 
   assert.equal(solo.consumo, 1000);
   assert.equal(solo.dias_inventario, 100);           // no usa las compras (50,000)
   assert.equal(solo.por_validar, 0);
-  // Con producto en la selección manda el costo de ventas; el consumo no se suma al flujo
+  // Con producto en la selección: costo de ventas ÷ todo el stock (DIO); el consumo no se suma al flujo
   const producto = { clase: 'producto', estado: 'activo', valor: 2000, valor_transito: 0, salida: 1000, cogs: 1000, quiebre: false };
   const mixto = resumir([mp, producto], 100, 90);
   assert.equal(mixto.base, 'costo_ventas');
-  assert.equal(mixto.dias_inventario, 200);
+  assert.equal(mixto.dias_inventario, 300);          // (1,000 + 2,000) ÷ 10 por día
   assert.equal(mixto.exceso, 100 + 1100);
 });
 

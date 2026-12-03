@@ -1133,13 +1133,14 @@ function resumirRot(rs, anual) {
   const invNoProducto = inventario - invProducto;
   const rot = (sal, inv) => (inv > 0 ? Math.round(sal * anual / inv * 100) / 100 : null);
   const dias = (sal, inv) => (sal > 0 && inv > 0 ? Math.round(inv / (sal * anual / 365)) : null);
-  // Con producto terminado en la selección: costo de ventas ÷ inventario de producto (rotación
-  // comercial). Solo materia prima / consumo: consumo del kardex ÷ su inventario. No se suman
-  // ambos flujos: la materia prima consumida reaparece en el costo de ventas del producto.
+  // Con producto terminado en la selección: costo de ventas ÷ TODO el inventario medido (DIO: la
+  // materia prima termina en el costo de ventas). Solo materia prima / consumo: consumo del kardex
+  // ÷ su inventario. Nunca se suman ambos flujos (sería contar la materia prima dos veces).
   // (La materia prima que también se vende tiene costo de ventas, pero no define la base.)
   const base = cogsProducto > 0 || invProducto > 0 ? 'costo_ventas' : consumoMP > 0 ? 'consumo' : null;
   const flujo = base === 'consumo' ? consumoMP : cogs;
-  const inventarioEvaluable = base === 'consumo' ? invNoProducto : invProducto;
+  const invMedido = rs.filter(r => r.salida !== null).reduce((s, r) => s + r.inventario, 0);
+  const inventarioEvaluable = base === 'consumo' ? invNoProducto : invMedido;
   return {
     articulos: rs.filter(r => r.inventario > 0).length,
     inventario: Math.round(inventario),
