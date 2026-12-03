@@ -702,6 +702,10 @@ export const LEYENDAS = {
     titulo: 'Exceso de inventario',
     texto: <>Valor en stock − salida diaria × objetivo, si es positivo. La salida es el costo vendido (producto terminado) o el consumo en producción + venta del kardex (materia prima). Las compras no cuentan como salida.</>,
   },
+  inv_nunca_usado: {
+    titulo: 'Comprado y nunca usado',
+    texto: <>Materia prima con stock que tiene compras registradas en el kardex del ERP (desde 2023) y nunca ha salido a producción ni se ha vendido. Puede ser material para un pedido próximo, o recibido con un código distinto al que consume producción. Se calcula con todo el inventario (no depende del período).</>,
+  },
   inv_quiebre: {
     titulo: 'Quiebre de stock',
     texto: <>Artículo en cero, sin tránsito, con demanda recurrente: salida en al menos 3 de los últimos 6 meses y alguna en los últimos 90 días. Producto terminado: ventas. Materia prima: consumo en producción del kardex del ERP (las compras no cuentan); no incluye material que se produce en planta (cortes e intermedios), que se fabrica al consumirse.</>,

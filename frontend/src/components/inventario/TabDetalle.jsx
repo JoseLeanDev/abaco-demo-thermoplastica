@@ -15,6 +15,7 @@ export const RAPIDOS = [
   { id: 'estado_activo',       label: 'Estado: activo',                 fn: f => f.estado === 'activo' },
   { id: 'estado_lento',        label: 'Estado: lento',                  fn: f => f.estado === 'lento' },
   { id: 'estado_por_validar', label: 'Consumo por validar', fn: f => f.estado === 'por_validar' },
+  { id: 'nunca_usado',         label: 'Comprado y nunca usado',         fn: f => f.nunca_usado },
   { id: 'estado_inmovilizado', label: 'Estado: inmovilizado',           fn: f => f.estado === 'inmovilizado' },
   { id: 'transito',            label: 'Con stock en tránsito',          fn: f => f.transito > 0 },
   { id: 'sin_precio',          label: 'Con stock y sin precio de venta', fn: f => f.valor > 0 && f.clase === 'producto' && !(f.precio > 0) },
@@ -45,6 +46,9 @@ export const COLUMNAS_DETALLE = (dias, objetivo) => [
   { label: 'Compras del período', get: f => f.compras },
   { label: 'Última venta', get: f => f.ultima_venta || '' },
   { label: 'Última compra', get: f => f.ultima_compra || '' },
+  { label: 'Comprado y nunca usado', get: f => (f.nunca_usado ? 'Sí' : '') },
+  { label: 'Veces comprado (desde 2023)', get: f => f.veces_comprado || '' },
+  { label: 'Primera compra (desde 2023)', get: f => f.primera_compra || '' },
 ]
 
 const PAGINA = 100

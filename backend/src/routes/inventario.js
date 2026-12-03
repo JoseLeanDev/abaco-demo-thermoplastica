@@ -388,6 +388,12 @@ router.get('/analitica', async (req, res) => {
           FROM analitica.v_kardex_salida
           WHERE grupo IN ('produccion', 'venta')
           GROUP BY codigo_articulo
+        ), kc AS (
+          -- Compras registradas en el kardex (desde 2023), para "comprado y nunca usado"
+          SELECT codigo_articulo, COUNT(DISTINCT numero) AS veces_comprado, MIN(fecha) AS primera_compra_kardex
+          FROM thermoplastica.fact_kardex_movimiento
+          WHERE tipo = 'COMP' AND cantidad > 0 AND fecha <= CURRENT_DATE
+          GROUP BY codigo_articulo
         ),
         -- La foto del ERP no trae proveedor: se toma el de mayor monto comprado en 24 meses
         prov AS (
@@ -417,6 +423,7 @@ router.get('/analitica', async (req, res) => {
                COALESCE(c.compras_90, 0) AS compras_90, COALESCE(c.meses_compra_6m, 0) AS meses_compra_6m, c.ultima_compra,
                COALESCE(k.consumo, 0) AS consumo, COALESCE(k.consumo_90, 0) AS consumo_90,
                COALESCE(k.meses_consumo_6m, 0) AS meses_consumo_6m, k.ultima_salida, COALESCE(k.se_produce, false) AS se_produce,
+               COALESCE(kc.veces_comprado, 0) AS veces_comprado, kc.primera_compra_kardex,
                ${NO_INVENTARIO} AS no_inventario
         FROM thermoplastica.dim_articulo a
         LEFT JOIN snap s ON s.articulo_id = a.articulo_id
@@ -426,6 +433,7 @@ router.get('/analitica', async (req, res) => {
         LEFT JOIN v ON v.articulo_id = a.articulo_id
         LEFT JOIN c ON c.articulo_id = a.articulo_id
         LEFT JOIN k ON k.codigo_articulo = a.codigo_articulo
+        LEFT JOIN kc ON kc.codigo_articulo = a.codigo_articulo
         WHERE s.stock_actual > 0 OR s.stock_en_transito > 0
            OR (NOT ${NO_INVENTARIO} AND (COALESCE(v.ventas, 0) > 0 OR COALESCE(c.compras, 0) > 0
                                          OR COALESCE(v.ventas_90, 0) > 0 OR COALESCE(c.compras_90, 0) > 0
@@ -478,6 +486,11 @@ router.get('/analitica', async (req, res) => {
         quiebre: stock <= 0 && num(r.transito) <= 0 && salida90 > 0 && meses6m >= 3 && !r.no_inventario
           && (esProducto || !r.se_produce),
         ultima_venta: fecha(r.ultima_venta), ultima_compra: fecha(r.ultima_compra),
+        // Materia prima con stock que se ha comprado (kardex, desde 2023) y nunca ha salido a
+        // producción ni se ha vendido: ¿para qué se compra? ¿se recibe con otro código?
+        nunca_usado: !esProducto && stock > 0 && parseInt(r.veces_comprado) > 0 && !r.ultima_salida,
+        veces_comprado: parseInt(r.veces_comprado) || 0,
+        primera_compra: fecha(r.primera_compra_kardex),
         dias_sin_mov: diasDesde(ultimaMov),
         no_inventario: !!r.no_inventario,
       };

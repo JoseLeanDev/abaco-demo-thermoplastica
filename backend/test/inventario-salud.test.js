@@ -83,3 +83,14 @@ test('capital inmovilizado cuenta la cobertura de materia prima medida por el ka
   assert.equal(r.valor_evaluable, 5000);
   assert.equal(r.dias_cobertura, 250);               // 5,000 ÷ (10 + 10) por día
 });
+
+test('"comprado y nunca usado" suma el material marcado sin alterar el inventario', async () => {
+  const { resumir } = await import('../../frontend/src/components/inventario/metricas.mjs');
+  const nuevo = { clase: 'materia_prima', estado: 'inmovilizado', valor: 400, valor_transito: 0, salida: 0, cogs: 0, nunca_usado: true, quiebre: false };
+  const usado = { clase: 'materia_prima', estado: 'activo', valor: 600, valor_transito: 0, salida: 600, cogs: 0, nunca_usado: false, quiebre: false };
+  const r = resumir([nuevo, usado], 100, 90);
+  assert.equal(r.nunca_usado, 400);
+  assert.equal(r.skus_nunca_usado, 1);
+  assert.equal(r.valor, 1000);
+  assert.equal(r.inmovilizado, 400);
+});

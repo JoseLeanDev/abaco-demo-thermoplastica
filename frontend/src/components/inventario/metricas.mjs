@@ -9,7 +9,7 @@ export const excesoDe = (f, dias, objetivo) =>
 export function resumir(rs, dias, objetivo) {
   let valor = 0, transito = 0, unidades = 0, unidades_transito = 0, cogs = 0, salida = 0, inmovilizado = 0, lento = 0, por_validar = 0
   let exceso = 0, skus = 0, skus_evaluables = 0, valorEvaluable = 0, quiebres = 0, salidaQuiebres = 0, skusExceso = 0
-  let consumo = 0, valorProducto = 0, valorNoProducto = 0
+  let consumo = 0, valorProducto = 0, valorNoProducto = 0, nuncaUsado = 0, skusNuncaUsado = 0
   for (const f of rs) {
     valor += f.valor
     transito += f.valor_transito
@@ -19,6 +19,7 @@ export function resumir(rs, dias, objetivo) {
     if (f.estado === 'por_validar') por_validar += f.valor
     if (f.estado === 'lento') lento += f.valor
     if (f.estado === 'inmovilizado') inmovilizado += f.valor
+    if (f.nunca_usado) { nuncaUsado += f.valor; skusNuncaUsado++ }
     if (sinMedida(f)) continue
     if (f.clase === 'producto') { cogs += f.cogs || 0; valorProducto += f.valor }
     else { consumo += f.salida || 0; valorNoProducto += f.valor }
@@ -46,5 +47,6 @@ export function resumir(rs, dias, objetivo) {
     exceso, skus_exceso: skusExceso,
     pct_exceso: valor > 0 ? Math.round(exceso / valor * 1000) / 10 : 0,
     quiebres, salida_quiebres: salidaQuiebres,
+    nunca_usado: nuncaUsado, skus_nunca_usado: skusNuncaUsado,
   }
 }

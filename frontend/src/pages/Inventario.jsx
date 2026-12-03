@@ -221,6 +221,15 @@ export default function Inventario() {
         </div>
       )}
 
+      {tot.nunca_usado > 0 && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 p-4 text-sm text-[var(--text-secondary)]">
+          <strong>{fmtM(tot.nunca_usado)} · Comprado y nunca usado</strong> <Leyenda k="inv_nunca_usado" />{' '}
+          {fmtInt(tot.skus_nunca_usado)} {tot.skus_nunca_usado === 1 ? 'material se compró' : 'materiales se compraron'} pero nunca han salido a producción ni se han vendido.
+          Conviene confirmar para qué se compraron o si se reciben con un código distinto al que usa producción.
+          <button className="ml-2 underline" onClick={() => irDetalle({ rapido: 'nunca_usado' })}>Ver artículos</button>
+        </div>
+      )}
+
       {/* Pestañas */}
       <div className="flex items-center gap-1 border-b border-[var(--border-default)] overflow-x-auto overflow-y-hidden">
         {PESTANAS.map(t => {

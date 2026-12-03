@@ -159,6 +159,8 @@ export default function InventarioQuieto() {
   )
 
   const t = d?.totales
+  // El estado por validar ya no se produce (la materia prima se mide con el kardex): solo se muestra si aparece
+  const hayPorValidar = t?.por_validar > 0
 
   return (
     <div className="space-y-6 animate-fade-in max-w-6xl">
@@ -270,7 +272,7 @@ export default function InventarioQuieto() {
         subtitulo={esHoja ? 'Artículos con stock de la selección' : `Haz clic en una fila para ver sus ${siguiente.plural.toLowerCase()}`}
         accion={
           <div className="flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
-            {['inmovilizado', 'lento', 'activo', 'por_validar'].map(e => (
+            {['inmovilizado', 'lento', 'activo', ...(hayPorValidar ? ['por_validar'] : [])].map(e => (
               <span key={e} className="flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-sm" style={{ background: ESTADOS[e].color }} />{ESTADOS[e].nombre}
                 <Leyenda k={e} />
@@ -310,7 +312,7 @@ export default function InventarioQuieto() {
                     {!esHoja && <>
                       <Th col="inmovilizado" ayuda="inmovilizado">Inmovilizado</Th>
                       <Th col="lento" ayuda="lento">Lento</Th>
-                      <Th col="por_validar" ayuda="por_validar">Por validar</Th>
+                      {hayPorValidar && <Th col="por_validar" ayuda="por_validar">Por validar</Th>}
                       <Th col="pct_quieto" ayuda="quieto">% quieto</Th>
                     </>}
                     <Th col="dias_cobertura" ayuda="cobertura">Cobertura</Th>
@@ -341,7 +343,7 @@ export default function InventarioQuieto() {
                       {!esHoja && <>
                         <td className="py-2.5 px-2 text-right tabular-nums" style={{ color: it.inmovilizado ? ESTADOS.inmovilizado.color : undefined }}>{it.inmovilizado ? fmtM(it.inmovilizado) : '—'}</td>
                         <td className="py-2.5 px-2 text-right tabular-nums" style={{ color: it.lento ? '#b45309' : undefined }}>{it.lento ? fmtM(it.lento) : '—'}</td>
-                        <td className="py-2.5 px-2 text-right tabular-nums text-slate-500">{it.por_validar ? fmtM(it.por_validar) : '—'}</td>
+                        {hayPorValidar && <td className="py-2.5 px-2 text-right tabular-nums text-slate-500">{it.por_validar ? fmtM(it.por_validar) : '—'}</td>}
                         <td className={`py-2.5 px-2 text-right tabular-nums font-semibold ${it.pct_quieto >= 80 ? 'text-[var(--danger)]' : it.pct_quieto >= 50 ? 'text-[var(--warning)]' : 'text-[var(--text-secondary)]'}`}>{dec2(it.pct_quieto)}%</td>
                       </>}
                       <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">{fmtDias(it.dias_cobertura)}</td>
@@ -494,7 +496,7 @@ function PorClase({ data }) {
         <XAxis type="number" tickFormatter={fmtM} tick={{ fontSize: 11 }} stroke="var(--text-muted)" />
         <YAxis type="category" dataKey="clase" tick={{ fontSize: 12 }} stroke="var(--text-muted)" width={105} />
         <Tooltip contentStyle={tooltipStyle} formatter={(v, k) => [fmtQ(v), ESTADOS[k]?.nombre]} />
-        {['inmovilizado', 'lento', 'activo', 'por_validar'].map(e => <Bar key={e} dataKey={e} stackId="c" fill={ESTADOS[e].color} />)}
+        {['inmovilizado', 'lento', 'activo', ...(filas.some(f => f.por_validar > 0) ? ['por_validar'] : [])].map(e => <Bar key={e} dataKey={e} stackId="c" fill={ESTADOS[e].color} />)}
       </BarChart>
     </ResponsiveContainer>
   )
