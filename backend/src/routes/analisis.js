@@ -1159,60 +1159,69 @@ function resumirRot(rs, anual) {
   };
 }
 
+// Artículos del período con su inventario promedio y su salida (costo de ventas o consumo),
+// con el alcance de la petición. La usan Rotación y la calificación de línea del panel.
+async function filasRotacion(db, P) {
+  const [{ filas: stock, corte }, sal] = await Promise.all([inventarioSalud(db), salidaPorArticulo(db, P)]);
+
+  // Inventario promedio por artículo (o el de hoy si no hay fotos en el período)
+  const fotos = sal.hist.length ? Number(sal.hist[0].fotos) : 0;
+  const promedio = new Map(sal.hist.map(h => [Number(h.articulo_id), Number(h.promedio)]));
+  const base = {
+    fotos,
+    primera_foto: sal.hist[0]?.primera || null,
+    ultima_foto: sal.hist[0]?.ultima || null,
+    usa_inventario_hoy: fotos === 0,
+  };
+
+  // Unir stock de hoy (con su clase) y salidas del período
+  const porCodigo = new Map();
+  for (const s of stock) {
+    porCodigo.set(s.codigo_articulo, {
+      articulo_id: Number(s.articulo_id), codigo_articulo: s.codigo_articulo, articulo: s.articulo, clase: s.clase,
+      categoria: s.categoria, subcategoria: s.subcategoria, sublinea: s.sublinea,
+      inventario_hoy: s.valor, stock_actual: s.stock_actual, ultima_venta: s.ultima_venta, ultima_compra: s.ultima_compra,
+      cogs: 0, cogs_prev: 0, compras: 0, compras_prev: 0, ventas: 0, alguna_venta: false,
+    });
+  }
+  // El kardex solo completa artículos que ya están en la selección (stock o ventas/compras con alcance)
+  const consumoKardex = new Map(sal.kardex.map(k => [k.codigo_articulo, k]));
+  for (const f of sal.filas) {
+    const r = porCodigo.get(f.codigo_articulo) || {
+      codigo_articulo: f.codigo_articulo, articulo: f.articulo, clase: null,
+      categoria: f.categoria, subcategoria: f.subcategoria, sublinea: f.sublinea,
+      inventario_hoy: 0, stock_actual: 0,
+    };
+    Object.assign(r, {
+      articulo_id: Number(f.articulo_id),
+      cogs: Number(f.cogs) || 0, cogs_prev: Number(f.cogs_prev) || 0,
+      compras: Number(f.compras) || 0, compras_prev: Number(f.compras_prev) || 0,
+      ventas: Number(f.ventas) || 0, alguna_venta: f.alguna_venta, clase_erp: f.clase_erp,
+    });
+    porCodigo.set(f.codigo_articulo, r);
+  }
+  const filas = [...porCodigo.values()].map(r => {
+    // Misma clasificación que capital inmovilizado: Tipo Uso del ERP; sin él, se deduce de la historia
+    const clase = r.clase || r.clase_erp || (r.alguna_venta ? 'producto' : r.compras > 0 || r.compras_prev > 0 ? 'materia_prima' : 'sin_movimiento');
+    const inventario = base.usa_inventario_hoy ? r.inventario_hoy : (promedio.get(r.articulo_id) || 0);
+    const k = consumoKardex.get(r.codigo_articulo);
+    const consumo = Math.max(Number(k?.consumo) || 0, 0);
+    const salida = clase === 'producto' ? r.cogs : consumo;
+    const salida_prev = clase === 'producto' ? r.cogs_prev : Math.max(Number(k?.consumo_prev) || 0, 0);
+    return { ...r, clase, inventario, salida, salida_prev, consumo_mp: clase === 'producto' ? null : consumo };
+  }).filter(r => r.inventario > 0 || r.salida > 0);
+  return { filas, base, corte, sal };
+}
+
 // GET /api/analisis/rotacion-inventario?desde=&hasta=&dim=categoria&categoria=&subcategoria=&sublinea=&q=&tipo=
 router.get('/rotacion-inventario', async (req, res) => {
   try {
     const db = req.app.get('db');
     const P = parsePeriodo(req);
     const dim = ['categoria', 'subcategoria', 'sublinea', 'articulo'].includes(req.query.dim) ? req.query.dim : 'categoria';
-    const [{ filas: stock, corte }, sal] = await Promise.all([inventarioSalud(db), salidaPorArticulo(db, P)]);
-
-    // Inventario promedio por artículo (o el de hoy si no hay fotos en el período)
-    const fotos = sal.hist.length ? Number(sal.hist[0].fotos) : 0;
-    const promedio = new Map(sal.hist.map(h => [Number(h.articulo_id), Number(h.promedio)]));
-    const base = {
-      fotos,
-      primera_foto: sal.hist[0]?.primera || null,
-      ultima_foto: sal.hist[0]?.ultima || null,
-      usa_inventario_hoy: fotos === 0,
-    };
-
-    // Unir stock de hoy (con su clase) y salidas del período
-    const porCodigo = new Map();
-    for (const s of stock) {
-      porCodigo.set(s.codigo_articulo, {
-        articulo_id: Number(s.articulo_id), codigo_articulo: s.codigo_articulo, articulo: s.articulo, clase: s.clase,
-        categoria: s.categoria, subcategoria: s.subcategoria, sublinea: s.sublinea,
-        inventario_hoy: s.valor, stock_actual: s.stock_actual, ultima_venta: s.ultima_venta, ultima_compra: s.ultima_compra,
-        cogs: 0, cogs_prev: 0, compras: 0, compras_prev: 0, ventas: 0, alguna_venta: false,
-      });
-    }
-    // El kardex solo completa artículos que ya están en la selección (stock o ventas/compras con alcance)
-    const consumoKardex = new Map(sal.kardex.map(k => [k.codigo_articulo, k]));
-    for (const f of sal.filas) {
-      const r = porCodigo.get(f.codigo_articulo) || {
-        codigo_articulo: f.codigo_articulo, articulo: f.articulo, clase: null,
-        categoria: f.categoria, subcategoria: f.subcategoria, sublinea: f.sublinea,
-        inventario_hoy: 0, stock_actual: 0,
-      };
-      Object.assign(r, {
-        articulo_id: Number(f.articulo_id),
-        cogs: Number(f.cogs) || 0, cogs_prev: Number(f.cogs_prev) || 0,
-        compras: Number(f.compras) || 0, compras_prev: Number(f.compras_prev) || 0,
-        ventas: Number(f.ventas) || 0, alguna_venta: f.alguna_venta, clase_erp: f.clase_erp,
-      });
-      porCodigo.set(f.codigo_articulo, r);
-    }
-    let filas = [...porCodigo.values()].map(r => {
-      // Misma clasificación que capital inmovilizado: Tipo Uso del ERP; sin él, se deduce de la historia
-      const clase = r.clase || r.clase_erp || (r.alguna_venta ? 'producto' : r.compras > 0 || r.compras_prev > 0 ? 'materia_prima' : 'sin_movimiento');
-      const inventario = base.usa_inventario_hoy ? r.inventario_hoy : (promedio.get(r.articulo_id) || 0);
-      const k = consumoKardex.get(r.codigo_articulo);
-      const consumo = Math.max(Number(k?.consumo) || 0, 0);
-      const salida = clase === 'producto' ? r.cogs : consumo;
-      const salida_prev = clase === 'producto' ? r.cogs_prev : Math.max(Number(k?.consumo_prev) || 0, 0);
-      return { ...r, clase, inventario, salida, salida_prev, consumo_mp: clase === 'producto' ? null : consumo };
-    }).filter(r => r.inventario > 0 || r.salida > 0);
+    const rot = await filasRotacion(db, P);
+    const { base, corte, sal } = rot;
+    let filas = rot.filas;
 
     // Filtros de producto, búsqueda y tipo
     for (const k of ['categoria', 'subcategoria', 'sublinea']) {
@@ -1515,3 +1524,5 @@ router.get('/ventas-vs-compras', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.filasRotacion = filasRotacion;
+module.exports.resumirRot = resumirRot;

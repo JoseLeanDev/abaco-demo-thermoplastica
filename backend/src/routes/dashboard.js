@@ -6,6 +6,7 @@ const M = require('../services/margen');
 const { cicloPeriodo } = require('../services/cicloCaja');
 const { permisosDeUsuario } = require('../config/permisos');
 const { alcanceDeUsuario } = require('../services/alcance');
+const { calificarLineas } = require('../services/calificacionLinea');
 
 // Qué módulo necesita cada bloque del panel. Un rol ve solo los bloques de sus
 // módulos (p. ej. Cobranza: cartera; Compras: compras e inventario).
@@ -646,6 +647,19 @@ router.get('/', async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ status: 'error', message: error.message });
+  }
+});
+
+// GET /api/dashboard/calificacion-lineas
+// Calificación 0–100 de las líneas del usuario (gerente de línea): ventas, margen, rotación,
+// inventario quieto y quiebres. Las consultas salen recortadas a sus marcas por el alcance.
+router.get('/calificacion-lineas', async (req, res) => {
+  try {
+    const data = await calificarLineas(parsePeriodo(req), req.alcance?.lineas || null);
+    res.json({ status: 'success', data });
+  } catch (error) {
+    console.error('[DASHBOARD CALIFICACION LINEAS]', error);
+    res.status(500).json({ status: 'error', message: 'Error al calcular la calificación de las líneas' });
   }
 });
 

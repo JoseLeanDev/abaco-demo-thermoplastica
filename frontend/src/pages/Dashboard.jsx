@@ -33,6 +33,7 @@ import {
   TruckIcon,
 } from '@heroicons/react/24/outline'
 import InsightsCarousel from '../components/agents/InsightsCarousel'
+import CalificacionLineas from '../components/dashboard/CalificacionLineas'
 import { Leyenda } from '../components/common/leyendas'
 import SemaforoCxc from '../components/common/SemaforoCxc'
 import { dec2 } from '../components/analisis/formato'
@@ -141,6 +142,7 @@ export default function Dashboard() {
       )}
 
       {/* ============ 1b. FACTURACIÓN DE SUS LÍNEAS (gerente de línea, sin el hero ejecutivo) ============ */}
+      {esGerenteLinea && !puede('analisis') && <CalificacionLineas lineas={misLineas} />}
       {esGerenteLinea && !puede('analisis') && puede('ventas') && (
         <FacturacionLineasCard kpis={k} lineas={misLineas} />
       )}

@@ -20,6 +20,16 @@ export const useDashboard = () => {
   })
 }
 
+// Calificación 0–100 de las líneas del gerente de línea (carga aparte: tarda unos segundos)
+export const useCalificacionLineas = (activo = true) => {
+  const { params } = usePeriodo()
+  return useQuery(['calificacion-lineas', params], () => endpoints.calificacionLineas(params), {
+    enabled: activo,
+    keepPreviousData: true,
+    staleTime: 5 * 60 * 1000,
+  })
+}
+
 export const useTesoreriaPosicion = () => {
   const { params } = usePeriodo()
   return useQuery(['tesoreria-posicion', params], () => endpoints.tesoreria.posicion(params), { keepPreviousData: true })

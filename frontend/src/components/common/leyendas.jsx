@@ -336,6 +336,31 @@ export const LEYENDAS = {
     titulo: 'Facturación mensual',
     texto: <>Barras: ventas sin IVA de cada mes y del mismo mes del año anterior. Línea: margen % del mes. La línea punteada es el promedio mensual del período.</>,
   },
+  calificacion_linea: {
+    titulo: 'Calificación de tus líneas (0–100)',
+    texto: <>
+      Promedio ponderado de 5 puntajes, cada uno de 0 a 100, calculado solo con los productos de tus líneas en el período elegido arriba:
+      <L>
+        <li>Ventas 25% · margen 25% · rotación 20%</li>
+        <li>Inventario quieto 15% · quiebres de stock 15%</li>
+      </L>
+      Si una dimensión no se puede medir (p. ej. una línea sin ventas el año anterior o sin inventario), se omite y se reparten sus pesos entre las demás.
+      <Nota>80+ excelente · 65–79 saludable · 50–64 atención · menos de 50 crítico.</Nota>
+    </>,
+  },
+  calificacion_componentes: {
+    titulo: 'Puntajes de la calificación',
+    texto: <>
+      <L>
+        <li><strong>Ventas:</strong> 50 + 3 × variación % de ventas contra el mismo período del año anterior (igual que el Health Score).</li>
+        <li><strong>Margen:</strong> 70 + 8 × cambio del margen bruto en puntos contra el año anterior. Se mide contra la misma línea porque cada una tiene su propio nivel de margen.</li>
+        <li><strong>Rotación:</strong> días de inventario de la página Rotación (inventario promedio ÷ salida diaria). 60 días o menos = 100; 365 o más = 0.</li>
+        <li><strong>Inv. quieto:</strong> % del valor en stock lento o inmovilizado (mismo criterio que Capital inmovilizado). 20% o menos = 100; 90% o más = 0.</li>
+        <li><strong>Quiebres:</strong> % de los artículos con demanda recurrente (salida en 3 de los últimos 6 meses) que están en cero y sin tránsito. 0% = 100; 33% o más = 0.</li>
+      </L>
+      <Nota>Cada puntaje se limita entre 0 y 100. Verde 75+, amarillo 55–74, rojo menos de 55.</Nota>
+    </>,
+  },
   facturacion_lineas: {
     titulo: 'Facturación de tus líneas',
     texto: <>
