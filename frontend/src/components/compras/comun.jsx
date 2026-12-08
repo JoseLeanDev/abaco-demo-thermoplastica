@@ -9,6 +9,35 @@ export const fmtInt = (n) => Number(n || 0).toLocaleString('es-GT')
 export const fmtFecha = (d) => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString('es-GT', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
 export const fmtPrecio = (n) => (n === null || n === undefined ? '—' : `Q${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: n < 10 ? 4 : 2 })}`)
 
+// Moneda de la factura (Q, US$ o EU), mismo formato que Cuentas por Pagar. Los montos de Compras
+// van en Q; la cifra en moneda original solo se muestra al lado cuando la factura no es en quetzales.
+export const SIMBOLO = { Q: 'Q', 'US$': 'US$', EU: '€' }
+export const NOMBRE_MONEDA = { Q: 'quetzales', 'US$': 'dólares', EU: 'euros' }
+export const esExtranjera = (m) => m === 'US$' || m === 'EU'
+export const fmtMon = (n, m) => `${SIMBOLO[m] || m}${(Number(n) || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+export const fmtMonM = (n, m) => {
+  const v = Number(n) || 0, sym = SIMBOLO[m] || m
+  if (Math.abs(v) >= 1e6) return `${sym}${(v / 1e6).toFixed(2)}M`
+  if (Math.abs(v) >= 1e3) return `${sym}${(v / 1e3).toFixed(1)}k`
+  return fmtMon(v, m)
+}
+export const fmtPrecioMon = (n, m) => (n === null || n === undefined ? '—'
+  : `${SIMBOLO[m] || m}${Number(n).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: n < 10 ? 4 : 2 })}`)
+// Etiqueta de moneda extranjera junto a la factura, proveedor o artículo
+export const ChipMoneda = ({ m }) => (m && m !== 'Q'
+  ? <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--info-bg)] text-[var(--info)] align-middle whitespace-nowrap">{m === 'mixta' ? 'Q + ext.' : SIMBOLO[m] || m}</span>
+  : null)
+// "incluye US$1.2M · €300k" bajo un monto en Q (por_moneda = [{ moneda, gasto_original }])
+export const IncluyeMoneda = ({ porMoneda, inline = false }) => {
+  const ext = (porMoneda || []).filter(m => esExtranjera(m.moneda) && (m.gasto_original || m.suma_original))
+  if (!ext.length) return null
+  return (
+    <span className={`${inline ? 'inline' : 'block'} text-xs text-[var(--info)] tabular-nums font-normal`}>
+      {ext.map(m => fmtMonM(m.gasto_original ?? m.suma_original, m.moneda)).join(' · ')}
+    </span>
+  )
+}
+
 // Colores por tipo de compra (mismo orden que el backend)
 export const TIPOS = [
   { id: 'inventario',  label: 'Materiales e insumos',  corto: 'Materiales',  color: '#001639' },

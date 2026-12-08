@@ -5,7 +5,7 @@ import { ArrowDownTrayIcon, ChartBarIcon, Squares2X2Icon } from '@heroicons/reac
 import { endpoints } from '../../services/cfoApi'
 import { cambiarNivel } from '../ventas/FiltroProducto'
 import { nivelSiguiente } from './TabResumen'
-import { Cargando, Delta, Seccion, Th, exportarExcel, fmtFecha, fmtInt, fmtM, fmtPrecio, fmtQ, ordenar, td, tooltipStyle } from './comun'
+import { Cargando, ChipMoneda, Delta, IncluyeMoneda, Seccion, Th, exportarExcel, fmtFecha, fmtInt, fmtM, fmtPrecio, fmtPrecioMon, fmtQ, ordenar, td, tooltipStyle } from './comun'
 import { dec2 } from '../analisis/formato'
 
 export default function TabCategorias({ filtros, clave, producto, setProducto }) {
@@ -27,6 +27,8 @@ export default function TabCategorias({ filtros, clave, producto, setProducto })
     { label: nivel.singular, get: i => i.nombre },
     ...(esArticulo ? [{ label: 'Código', get: i => i.clave }] : []),
     { label: 'Compras sin IVA', get: i => i.gasto.toFixed(2) },
+    { label: 'De eso en US$ (en dólares)', get: i => (i.por_moneda.find(m => m.moneda === 'US$')?.gasto_original ?? 0).toFixed(2) },
+    { label: 'De eso en € (en euros)', get: i => (i.por_moneda.find(m => m.moneda === 'EU')?.gasto_original ?? 0).toFixed(2) },
     { label: 'Año anterior', get: i => i.gasto_prev.toFixed(2) },
     { label: 'Variación %', get: i => i.variacion_pct ?? '' },
     { label: '% del total', get: i => i.participacion },
@@ -71,7 +73,7 @@ export default function TabCategorias({ filtros, clave, producto, setProducto })
             <thead className="bg-[var(--bg-secondary)] border-y border-[var(--border-default)]">
               <tr>
                 <Th col="nombre" orden={orden} setOrden={setOrden} align="left">{nivel.singular}</Th>
-                <Th col="gasto" orden={orden} setOrden={setOrden}>Compras</Th>
+                <Th col="gasto" orden={orden} setOrden={setOrden} leyenda="compras_moneda">Compras</Th>
                 <Th col="participacion" orden={orden} setOrden={setOrden}>%</Th>
                 <Th col="variacion_pct" orden={orden} setOrden={setOrden}>vs año ant.</Th>
                 {esArticulo ? (
@@ -103,17 +105,26 @@ export default function TabCategorias({ filtros, clave, producto, setProducto })
                   <td className={`${td} max-w-[300px]`}>
                     <p className="font-medium flex items-center gap-1.5">
                       <span className="nombre-articulo">{i.nombre}</span>
+                      {esArticulo && <ChipMoneda m={i.moneda} />}
                       {i.nuevo && <span className="badge-success text-[10px]">Nuevo</span>}
                     </p>
                     {esArticulo && <p className="text-xs text-[var(--text-muted)]">{i.clave}{i.extra ? ` · ${i.extra}` : ''}</p>}
                   </td>
-                  <td className={`${td} text-right tabular-nums font-semibold`}>{fmtQ(i.gasto)}</td>
+                  <td className={`${td} text-right tabular-nums font-semibold`}>
+                    {fmtQ(i.gasto)}
+                    <IncluyeMoneda porMoneda={i.por_moneda} />
+                  </td>
                   <td className={`${td} text-right tabular-nums`}>{dec2(i.participacion)}%</td>
                   <td className={`${td} text-right`}>{i.nuevo ? <span className="text-xs text-[var(--text-muted)]">nuevo</span> : <Delta v={i.variacion_pct} />}</td>
                   {esArticulo ? (
                     <>
                       <td className={`${td} text-right tabular-nums`}>{fmtInt(Math.round(i.unidades))}</td>
-                      <td className={`${td} text-right tabular-nums`}>{fmtPrecio(i.precio_promedio)}</td>
+                      <td className={`${td} text-right tabular-nums`}>
+                        {fmtPrecio(i.precio_promedio)}
+                        {i.precio_promedio_original !== null && i.precio_promedio_original !== undefined && (
+                          <span className="block text-xs text-[var(--info)]">{fmtPrecioMon(i.precio_promedio_original, i.moneda)}</span>
+                        )}
+                      </td>
                       <td className={`${td} text-right`}><Delta v={i.variacion_precio_pct} invertir /></td>
                     </>
                   ) : (

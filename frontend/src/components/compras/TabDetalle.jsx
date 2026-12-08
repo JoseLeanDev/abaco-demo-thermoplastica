@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useQuery } from 'react-query'
 import { MagnifyingGlassIcon, ReceiptPercentIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { endpoints } from '../../services/cfoApi'
-import { TIPO, fmtInt, fmtPrecio, fmtQ, td, th } from './comun'
+import { Leyenda } from '../common/leyendas'
+import { ChipMoneda, IncluyeMoneda, TIPO, esExtranjera, fmtInt, fmtMon, fmtPrecio, fmtPrecioMon, fmtQ, td, th } from './comun'
 
 const PAGINA = 200
 
@@ -23,6 +24,10 @@ export const COLUMNAS_DETALLE = [
   { label: 'Total sin IVA', get: f => f.total_sin_iva.toFixed(2) },
   { label: 'IVA', get: f => f.iva.toFixed(2) },
   { label: 'Total con IVA', get: f => f.total_con_iva.toFixed(2) },
+  { label: 'Moneda', get: f => f.moneda },
+  { label: 'Tasa de cambio', get: f => f.tasa ?? '' },
+  { label: 'Precio unitario (moneda original)', get: f => f.precio_unitario_original?.toFixed(4) ?? '' },
+  { label: 'Total sin IVA (moneda original)', get: f => f.total_sin_iva_original?.toFixed(2) ?? '' },
   { label: 'Sucursal', get: f => f.sucursal },
 ]
 
@@ -69,7 +74,14 @@ export default function TabDetalle({ filtros, clave }) {
             <ReceiptPercentIcon className="w-5 h-5" />
             {isFetching && !d ? 'Cargando…' : `${fmtInt(filas.length)} de ${fmtInt(d?.total_filas)} líneas · ${fmtInt(d?.facturas)} facturas`}
           </span>
-          <span className="text-sm font-semibold">Total sin IVA: {fmtQ(d?.suma_sin_iva_filtrada)}</span>
+          <span className="text-sm font-semibold text-right">
+            Total sin IVA: {fmtQ(d?.suma_sin_iva_filtrada)}
+            {d?.por_moneda?.length > 0 && (
+              <span className="flex items-center justify-end gap-1 text-xs font-normal text-[var(--text-muted)]">
+                incluye <IncluyeMoneda porMoneda={d.por_moneda} inline /> <Leyenda k="compras_moneda" />
+              </span>
+            )}
+          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -83,7 +95,7 @@ export default function TabDetalle({ filtros, clave }) {
                 <th className={`${th} text-left`}>Categoría</th>
                 <th className={`${th} text-right`}>Unid.</th>
                 <th className={`${th} text-right`}>Precio unit.</th>
-                <th className={`${th} text-right`}>Sin IVA</th>
+                <th className={`${th} text-right`}>Sin IVA <Leyenda k="compras_moneda" /></th>
                 <th className={`${th} text-right`}>IVA</th>
               </tr>
             </thead>
@@ -99,7 +111,7 @@ export default function TabDetalle({ filtros, clave }) {
                 <tr key={f.id} className="hover:bg-[var(--bg-secondary)]">
                   <td className={`${td} text-[var(--text-secondary)] tabular-nums`}>{String(f.fecha_emision).slice(0, 10)}</td>
                   <td className={td}>
-                    <p className="font-medium">{f.tipo_doc} {f.fact_num}</p>
+                    <p className="font-medium">{f.tipo_doc} {f.fact_num}<ChipMoneda m={f.moneda} /></p>
                     <p className="text-xs text-[var(--text-muted)]">{f.sucursal}</p>
                   </td>
                   <td className={`${td} max-w-[200px]`}>
@@ -118,8 +130,16 @@ export default function TabDetalle({ filtros, clave }) {
                     </p>
                   </td>
                   <td className={`${td} text-right tabular-nums`}>{fmtInt(f.unidades)}</td>
-                  <td className={`${td} text-right tabular-nums text-[var(--text-secondary)]`}>{fmtPrecio(f.precio_unitario)}</td>
-                  <td className={`${td} text-right tabular-nums font-semibold`}>{fmtQ(f.total_sin_iva)}</td>
+                  <td className={`${td} text-right tabular-nums text-[var(--text-secondary)]`}>
+                    {fmtPrecio(f.precio_unitario)}
+                    {esExtranjera(f.moneda) && f.precio_unitario_original !== null && <span className="block text-xs text-[var(--info)]">{fmtPrecioMon(f.precio_unitario_original, f.moneda)}</span>}
+                  </td>
+                  <td className={`${td} text-right tabular-nums font-semibold`}>
+                    {fmtQ(f.total_sin_iva)}
+                    {esExtranjera(f.moneda) && (
+                      <span className="block text-xs font-normal text-[var(--info)]" title={f.tasa ? `Tasa de la factura: ${f.tasa}` : undefined}>{fmtMon(f.total_sin_iva_original, f.moneda)}</span>
+                    )}
+                  </td>
                   <td className={`${td} text-right tabular-nums text-[var(--text-muted)]`}>{fmtQ(f.iva)}</td>
                 </tr>
               ))}

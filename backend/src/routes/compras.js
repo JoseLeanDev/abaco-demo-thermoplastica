@@ -52,6 +52,17 @@ function filtros(q, params) {
   return where;
 }
 
+// Moneda de la factura (migración 033): vstCompras trae 'Q', 'US$' o 'EU'. total_sin_iva sigue en Q
+// (convertido con la tasa de cada factura) y total_sin_iva_moneda_original es el monto tal como se
+// facturó. Todo lo que suma sigue en Q; la moneda original solo se muestra al lado. Igual que en CxP,
+// nunca se divide entre la tasa: se usa el monto original que publica el ERP.
+const MON = `COALESCE(NULLIF(TRIM(f.moneda), ''), 'Q')`;
+const ORIG = `COALESCE(f.total_sin_iva_moneda_original, f.total_sin_iva)`;
+const EXTRANJERAS = ['US$', 'EU'];
+// Moneda de un grupo de líneas: la única que tiene, o 'mixta'
+const MONEDA_GRUPO = (cond) => `CASE WHEN COUNT(DISTINCT ${MON}) FILTER (WHERE ${cond}) > 1 THEN 'mixta'
+                                     ELSE MAX(${MON}) FILTER (WHERE ${cond}) END`;
+
 const n = (x) => parseFloat(x) || 0;
 const r1 = (x) => (x === null || x === undefined ? null : Math.round(parseFloat(x) * 10) / 10);
 const varPct = (v, vp) => (vp > 0 ? Math.round((v - vp) / vp * 1000) / 10 : null);
@@ -91,8 +102,21 @@ async function calcularDesglose(req, dim, forzar = {}) {
         COUNT(DISTINCT f.proveedor_id) FILTER (WHERE ${act})          AS proveedores,
         COUNT(DISTINCT f.articulo_id)  FILTER (WHERE ${act})          AS articulos,
         MAX(f.fecha_emision) FILTER (WHERE ${act})                    AS ultima_compra,
-        MAX(f.fecha_emision)                                          AS ultima_compra_total
+        MAX(f.fecha_emision)                                          AS ultima_compra_total,
+        ${MONEDA_GRUPO(act)}                                          AS moneda,
+        COALESCE(SUM(${ORIG}) FILTER (WHERE ${act} AND ${MON} = 'US$'), 0)          AS gasto_usd,
+        COALESCE(SUM(f.total_sin_iva) FILTER (WHERE ${act} AND ${MON} = 'US$'), 0)  AS gasto_usd_q,
+        COALESCE(SUM(${ORIG}) FILTER (WHERE ${act} AND ${MON} = 'EU'), 0)           AS gasto_eu,
+        COALESCE(SUM(f.total_sin_iva) FILTER (WHERE ${act} AND ${MON} = 'EU'), 0)   AS gasto_eu_q
         ${esArticulo ? `,
+        -- Precio en la moneda de la factura (solo si el artículo se compró en una sola moneda)
+        ${MONEDA_GRUPO(prev)}                                         AS moneda_prev,
+        SUM(${ORIG}) FILTER (WHERE ${act})  / NULLIF(SUM(f.unidades) FILTER (WHERE ${act}), 0)  AS precio_original,
+        SUM(${ORIG}) FILTER (WHERE ${prev}) / NULLIF(SUM(f.unidades) FILTER (WHERE ${prev}), 0) AS precio_prev_original,
+        (ARRAY_AGG(${ORIG} / NULLIF(f.unidades, 0) ORDER BY f.fecha_emision DESC, f.compra_id DESC)
+           FILTER (WHERE ${act} AND f.unidades > 0))[1]               AS precio_ultimo_original,
+        (ARRAY_AGG(${MON} ORDER BY f.fecha_emision DESC, f.compra_id DESC)
+           FILTER (WHERE ${act} AND f.unidades > 0))[1]               AS moneda_ultimo,
         MIN(${pu}) FILTER (WHERE ${act} AND f.unidades > 0)           AS precio_min,
         MAX(${pu}) FILTER (WHERE ${act} AND f.unidades > 0)           AS precio_max,
         (ARRAY_AGG(${pu} ORDER BY f.fecha_emision DESC, f.compra_id DESC)
@@ -178,6 +202,13 @@ async function calcularDesglose(req, dim, forzar = {}) {
       participacion: total > 0 ? Math.round(v / total * 1000) / 10 : 0,
       acumulado_pct: total > 0 ? Math.round(acumulado / total * 1000) / 10 : 0,
       ultima_compra: r.ultima_compra || r.ultima_compra_total,
+      // Moneda de sus facturas en el período ('Q', 'US$', 'EU' o 'mixta') y lo comprado en
+      // moneda extranjera: en la moneda original y su equivalente en Q (ya incluido en gasto)
+      moneda: r.moneda || null,
+      por_moneda: [
+        { moneda: 'US$', gasto_original: n(r.gasto_usd), gasto_q: n(r.gasto_usd_q) },
+        { moneda: 'EU',  gasto_original: n(r.gasto_eu),  gasto_q: n(r.gasto_eu_q) },
+      ].filter(m => m.gasto_q > 0),
       nuevo: v > 0 && vp === 0,
       dejado: v === 0 && vp > 0,
     };
@@ -189,6 +220,22 @@ async function calcularDesglose(req, dim, forzar = {}) {
         proveedor_ultimo: r.proveedor_ultimo,
         variacion_precio_pct: it.precio_promedio && it.precio_promedio_prev
           ? Math.round((it.precio_promedio / it.precio_promedio_prev - 1) * 1000) / 10 : null,
+      });
+      // Precio en moneda extranjera: solo cuando el artículo se compró en una sola moneda
+      // extranjera en el período (y, para comparar, en la misma moneda el año anterior).
+      // Separa el cambio del precio del proveedor del efecto del tipo de cambio.
+      const ext = EXTRANJERAS.includes(r.moneda);
+      const mismaPrev = ext && r.moneda_prev === r.moneda;
+      const po = ext && r.precio_original !== null ? n(r.precio_original) : null;
+      const ppo = mismaPrev && r.precio_prev_original !== null ? n(r.precio_prev_original) : null;
+      Object.assign(it, {
+        moneda_prev: r.moneda_prev || null,
+        precio_promedio_original: po,
+        precio_promedio_prev_original: ppo,
+        variacion_precio_original_pct: po && ppo ? Math.round((po / ppo - 1) * 1000) / 10 : null,
+        precio_ultimo_original: EXTRANJERAS.includes(r.moneda_ultimo) && r.precio_ultimo_original !== null
+          ? n(r.precio_ultimo_original) : null,
+        moneda_ultimo: r.moneda_ultimo || null,
       });
     }
     if (dim === 'proveedor') {
@@ -245,7 +292,7 @@ router.get('/', async (req, res) => {
     const act  = `f.fecha_emision BETWEEN ${P.D} AND ${P.H}`;
     const prev = `f.fecha_emision BETWEEN ${P.prevD} AND ${P.prevH}`;
 
-    const [tipos, provs, k, serie] = await Promise.all([
+    const [tipos, provs, k, serie, monedas] = await Promise.all([
       calcularDesglose(req, 'tipo'),
       // Concentración: solo compras por proveedor (sin el detalle que arma calcularDesglose)
       db.allAsync(`
@@ -278,6 +325,20 @@ router.get('/', async (req, res) => {
         ${JOINS}
         WHERE ((${act}) OR (${prev})) ${w}
         GROUP BY 1, 2, 3
+      `, params),
+      // Compras por moneda de la factura (Q y su moneda original)
+      db.allAsync(`
+        SELECT ${MON} AS moneda,
+               COUNT(DISTINCT f.fact_num) FILTER (WHERE ${act})                   AS facturas,
+               COUNT(DISTINCT f.proveedor_id) FILTER (WHERE ${act})               AS proveedores,
+               COALESCE(SUM(f.total_sin_iva) FILTER (WHERE ${act}), 0)            AS gasto_q,
+               COALESCE(SUM(${ORIG}) FILTER (WHERE ${act}), 0)                    AS gasto_original,
+               COALESCE(SUM(f.total_sin_iva) FILTER (WHERE ${prev}), 0)           AS gasto_prev_q,
+               COALESCE(SUM(${ORIG}) FILTER (WHERE ${prev}), 0)                   AS gasto_prev_original
+        ${JOINS}
+        WHERE ((${act}) OR (${prev})) ${w}
+        GROUP BY 1
+        ORDER BY gasto_q DESC
       `, params),
     ]);
 
@@ -342,6 +403,20 @@ router.get('/', async (req, res) => {
           proveedores_dejados: filas.filter(i => i.gasto === 0 && i.gasto_prev > 0).length,
         },
         puente,
+        // Desglose por moneda de la factura: gasto en Q (equivalente, ya incluido en gasto_sin_iva)
+        // y en la moneda original; tasa_promedio = Q ÷ moneda original del período
+        por_moneda: monedas.filter(m => n(m.gasto_q) > 0 || n(m.gasto_prev_q) > 0).map(m => ({
+          moneda: m.moneda,
+          facturas: parseInt(m.facturas) || 0,
+          proveedores: parseInt(m.proveedores) || 0,
+          gasto_q: n(m.gasto_q),
+          gasto_original: n(m.gasto_original),
+          gasto_prev_q: n(m.gasto_prev_q),
+          gasto_prev_original: n(m.gasto_prev_original),
+          variacion_original_pct: varPct(n(m.gasto_original), n(m.gasto_prev_original)),
+          participacion: total > 0 ? Math.round(n(m.gasto_q) / total * 1000) / 10 : 0,
+          tasa_promedio: n(m.gasto_original) > 0 ? Math.round(n(m.gasto_q) / n(m.gasto_original) * 10000) / 10000 : null,
+        })),
         serie_mensual: Object.values(porMes),
         tipos: TIPOS,
       },
@@ -443,7 +518,7 @@ router.get('/detalle', async (req, res) => {
     }
     const whereSql = where.join(' AND ');
 
-    const [rows, totalRow] = await Promise.all([
+    const [rows, totalRow, monedasRow] = await Promise.all([
       db.allAsync(`
         SELECT
           f.compra_id AS id, f.fact_num, f.tipo_doc, f.fecha_emision,
@@ -452,7 +527,8 @@ router.get('/detalle', async (req, res) => {
           a.codigo_articulo, a.descripcion AS articulo,
           ${DIMS.categoria.expr} AS categoria, ${DIMS.subcategoria.expr} AS subcategoria, ${DIMS.sublinea.expr} AS sublinea,
           ${TIPO_EXPR} AS tipo,
-          f.unidades, f.total_sin_iva, f.total_con_iva, f.iva, f.saldo
+          f.unidades, f.total_sin_iva, f.total_con_iva, f.iva, f.saldo,
+          ${MON} AS moneda, f.tasa, ${ORIG} AS total_sin_iva_original
         ${JOINS}
         JOIN thermoplastica.dim_sucursal s ON s.sucursal_id = f.sucursal_id
         WHERE ${whereSql}
@@ -465,6 +541,13 @@ router.get('/detalle', async (req, res) => {
         ${JOINS}
         WHERE ${whereSql}
       `, params),
+      db.allAsync(`
+        SELECT ${MON} AS moneda, COUNT(*) AS lineas,
+               COALESCE(SUM(f.total_sin_iva), 0) AS suma_q, COALESCE(SUM(${ORIG}), 0) AS suma_original
+        ${JOINS}
+        WHERE ${whereSql} AND ${MON} <> 'Q'
+        GROUP BY 1 ORDER BY suma_q DESC
+      `, params),
     ]);
 
     res.json({
@@ -474,6 +557,10 @@ router.get('/detalle', async (req, res) => {
         total_filas: parseInt(totalRow.total) || 0,
         facturas: parseInt(totalRow.facturas) || 0,
         suma_sin_iva_filtrada: n(totalRow.suma_sin_iva),
+        // Parte del total filtrado facturada en moneda extranjera (en esa moneda y en Q)
+        por_moneda: monedasRow.map(m => ({
+          moneda: m.moneda, lineas: parseInt(m.lineas) || 0, suma_q: n(m.suma_q), suma_original: n(m.suma_original),
+        })),
         filas: rows.map(r => ({
           id: parseInt(r.id),
           fact_num: r.fact_num,
@@ -495,6 +582,11 @@ router.get('/detalle', async (req, res) => {
           total_con_iva: n(r.total_con_iva),
           iva: n(r.iva),
           saldo: n(r.saldo),
+          // Moneda de la factura; en Q los montos originales son los mismos
+          moneda: r.moneda,
+          tasa: r.tasa === null ? null : n(r.tasa),
+          total_sin_iva_original: n(r.total_sin_iva_original),
+          precio_unitario_original: n(r.unidades) > 0 ? n(r.total_sin_iva_original) / n(r.unidades) : null,
         })),
       },
     });

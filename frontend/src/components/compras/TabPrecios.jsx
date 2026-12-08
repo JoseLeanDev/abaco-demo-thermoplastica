@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowDownTrayIcon, MagnifyingGlassIcon, TagIcon } from '@heroicons/react/24/outline'
-import { Cargando, Delta, Mini, Seccion, Th, exportarExcel, fmtInt, fmtM, fmtPrecio, ordenar, td } from './comun'
+import { Cargando, ChipMoneda, Delta, Mini, Seccion, SIMBOLO, Th, exportarExcel, fmtInt, fmtM, fmtPrecio, fmtPrecioMon, ordenar, td } from './comun'
 import { dec2 } from '../analisis/formato'
 
 const VISTAS = [['todos', 'Todos'], ['subieron', 'Subieron'], ['bajaron', 'Bajaron']]
@@ -33,6 +33,10 @@ export default function TabPrecios({ precios: d }) {
     { label: 'Último precio', get: i => i.precio_ultimo?.toFixed(4) },
     { label: 'Unidades período', get: i => i.unidades },
     { label: 'Impacto Q', get: i => i.impacto.toFixed(2) },
+    { label: 'Moneda', get: i => i.moneda ?? '' },
+    { label: 'Precio año anterior (moneda original)', get: i => i.precio_promedio_prev_original?.toFixed(4) ?? '' },
+    { label: 'Precio período (moneda original)', get: i => i.precio_promedio_original?.toFixed(4) ?? '' },
+    { label: 'Variación % en moneda original', get: i => i.variacion_precio_original_pct ?? '' },
   ], items)
 
   return (
@@ -87,7 +91,7 @@ export default function TabPrecios({ precios: d }) {
                 <Th col="nombre" orden={orden} setOrden={setOrden} align="left">Artículo</Th>
                 <Th col="precio_promedio_prev" orden={orden} setOrden={setOrden} leyenda="precio_unitario_compra">Precio año ant.</Th>
                 <Th col="precio_promedio" orden={orden} setOrden={setOrden}>Precio período</Th>
-                <Th col="variacion_precio_pct" orden={orden} setOrden={setOrden}>Variación</Th>
+                <Th col="variacion_precio_pct" orden={orden} setOrden={setOrden} leyenda="precio_moneda_original">Variación</Th>
                 <Th col="precio_ultimo" orden={orden} setOrden={setOrden}>Último precio</Th>
                 <Th col="unidades" orden={orden} setOrden={setOrden}>Unidades</Th>
                 <Th col="impacto_abs" orden={orden} setOrden={setOrden} leyenda="sobrecosto_precio">Impacto</Th>
@@ -100,14 +104,28 @@ export default function TabPrecios({ precios: d }) {
               {items.map(i => (
                 <tr key={i.clave} className="hover:bg-[var(--bg-secondary)]">
                   <td className={`${td} max-w-[320px]`}>
-                    <p className="font-medium nombre-articulo">{i.nombre}</p>
+                    <p className="font-medium"><span className="nombre-articulo">{i.nombre}</span><ChipMoneda m={i.moneda} /></p>
                     <p className="text-xs text-[var(--text-muted)] truncate">{i.clave} · {i.extra}{i.proveedor_ultimo ? ` · ${i.proveedor_ultimo}` : ''}</p>
                   </td>
-                  <td className={`${td} text-right tabular-nums text-[var(--text-secondary)]`}>{fmtPrecio(i.precio_promedio_prev)}</td>
-                  <td className={`${td} text-right tabular-nums font-semibold`}>{fmtPrecio(i.precio_promedio)}</td>
-                  <td className={`${td} text-right`}><Delta v={i.variacion_precio_pct} invertir /></td>
+                  <td className={`${td} text-right tabular-nums text-[var(--text-secondary)]`}>
+                    {fmtPrecio(i.precio_promedio_prev)}
+                    {i.precio_promedio_prev_original !== null && <span className="block text-xs text-[var(--info)]">{fmtPrecioMon(i.precio_promedio_prev_original, i.moneda)}</span>}
+                  </td>
+                  <td className={`${td} text-right tabular-nums font-semibold`}>
+                    {fmtPrecio(i.precio_promedio)}
+                    {i.precio_promedio_original !== null && <span className="block text-xs font-normal text-[var(--info)]">{fmtPrecioMon(i.precio_promedio_original, i.moneda)}</span>}
+                  </td>
+                  <td className={`${td} text-right`}>
+                    <Delta v={i.variacion_precio_pct} invertir />
+                    {i.variacion_precio_original_pct !== null && (
+                      <span className="block text-xs text-[var(--info)] tabular-nums" title={`Variación del precio en ${i.moneda === 'EU' ? 'euros' : 'dólares'}, sin el efecto del tipo de cambio`}>
+                        en {SIMBOLO[i.moneda]} {i.variacion_precio_original_pct > 0 ? '+' : ''}{Number(i.variacion_precio_original_pct).toFixed(1)}%
+                      </span>
+                    )}
+                  </td>
                   <td className={`${td} text-right tabular-nums`}>
                     {fmtPrecio(i.precio_ultimo)}
+                    {i.precio_ultimo_original !== null && <span className="block text-xs text-[var(--info)]">{fmtPrecioMon(i.precio_ultimo_original, i.moneda_ultimo)}</span>}
                     {i.precio_min !== null && i.precio_max > i.precio_min * 1.01 && (
                       <span className="block text-[10px] text-[var(--text-muted)]">rango {fmtPrecio(i.precio_min)}–{fmtPrecio(i.precio_max)}</span>
                     )}
@@ -124,6 +142,7 @@ export default function TabPrecios({ precios: d }) {
       </Seccion>
       <p className="text-xs text-[var(--text-muted)]">
         Precio = compras sin IVA ÷ unidades de cada período. Los servicios, fletes y gastos no se comparan porque no tienen un precio unitario estable.
+        En azul, el precio en la moneda en que factura el proveedor (US$ o €) y su variación sin el efecto del tipo de cambio.
       </p>
     </div>
   )

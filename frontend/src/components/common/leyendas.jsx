@@ -455,6 +455,27 @@ export const LEYENDAS = {
     titulo: 'Precio unitario',
     texto: <>Compras sin IVA ÷ unidades compradas en el período. El “último precio” es el de la factura más reciente; el rango es el mínimo y máximo pagado en el período.</>,
   },
+  compras_moneda: {
+    titulo: 'Moneda de la factura de compra',
+    texto: <>
+      Cada factura de proveedor se registra en Profit en quetzales, dólares o euros. Los montos de Compras
+      van siempre en Q: el ERP convierte cada factura con su propia tasa de cambio (la que trae la factura).
+      <L>
+        <li><strong>En azul:</strong> lo facturado en dólares (US$) o euros (€), tal como lo cobró el proveedor (total sin IVA en la moneda original, del ERP).</li>
+        <li><strong>Etiqueta US$ / €:</strong> el proveedor, artículo o factura se compró en esa moneda; “Q + ext.” = parte en quetzales y parte en otra moneda.</li>
+      </L>
+      <Nota>El monto en Q ya incluye lo facturado en otra moneda (no se suma dos veces). Es la misma moneda y tasa que muestra Cuentas por Pagar para esas facturas.</Nota>
+    </>,
+  },
+  precio_moneda_original: {
+    titulo: 'Precio en moneda original',
+    texto: <>
+      Para artículos que el proveedor factura en dólares o euros: precio = compras sin IVA en esa moneda ÷ unidades
+      del período. La variación “en US$” o “en €” compara el precio en esa moneda contra el año anterior, sin el efecto
+      del tipo de cambio; la diferencia con la variación en Q es lo que movió la tasa.
+      <Nota>Solo se muestra si el artículo se compró en una sola moneda en el período (y en la misma el año anterior, para la variación).</Nota>
+    </>,
+  },
   puente_compras: {
     titulo: '¿Por qué cambió el gasto?',
     texto: <>

@@ -10,7 +10,7 @@ import {
 import { endpoints } from '../../services/cfoApi'
 import PageInsights from '../agents/PageInsights'
 import { NIVELES_PRODUCTO, cambiarNivel } from '../ventas/FiltroProducto'
-import { Cargando, Delta, Seccion, TIPO, TIPOS, fmtM, fmtMes, fmtQ, tooltipStyle } from './comun'
+import { Cargando, Delta, Seccion, TIPO, TIPOS, esExtranjera, fmtM, fmtMes, fmtMonM, fmtQ, tooltipStyle } from './comun'
 import { dec2 } from '../analisis/formato'
 
 // Siguiente nivel de la jerarquía de producto según el filtro activo
@@ -169,6 +169,9 @@ function ListaBarras({ items, onClick, vacio }) {
                 {i.nuevo && <span className="badge-success text-[10px]">Nuevo</span>}
               </span>
               <span className="flex items-baseline gap-2 whitespace-nowrap">
+                {(i.por_moneda || []).filter(m => esExtranjera(m.moneda)).map(m => (
+                  <span key={m.moneda} className="text-xs text-[var(--info)] tabular-nums" title={`Facturado en ${m.moneda === 'EU' ? 'euros' : 'dólares'}`}>{fmtMonM(m.gasto_original, m.moneda)}</span>
+                ))}
                 <span className="font-semibold tabular-nums">{fmtM(i.gasto)}</span>
                 <span className="text-xs text-[var(--text-muted)] tabular-nums w-11 text-right">{dec2(i.participacion)}%</span>
                 <Delta v={i.variacion_pct} className="text-xs w-14 text-right" />

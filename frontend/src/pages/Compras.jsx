@@ -18,7 +18,7 @@ import { endpoints } from '../services/cfoApi'
 import { PeriodoActivo } from '../components/common/FiltroPeriodo'
 import { Leyenda } from '../components/common/leyendas'
 import FiltroProducto, { FILTRO_VACIO, NIVELES_PRODUCTO } from '../components/ventas/FiltroProducto'
-import { Delta, Kpi, TIPOS, exportarExcel, fmtInt, fmtM, fmtQ } from '../components/compras/comun'
+import { Delta, Kpi, TIPOS, esExtranjera, exportarExcel, fmtInt, fmtM, fmtMonM, fmtQ } from '../components/compras/comun'
 import TabResumen from '../components/compras/TabResumen'
 import TabProveedores from '../components/compras/TabProveedores'
 import TabCategorias from '../components/compras/TabCategorias'
@@ -218,7 +218,9 @@ function KPIs({ r, precios, cargando, onPrecios, onProveedores }) {
         leyenda="gasto_compras"
         valor={fmtM(r.gasto_sin_iva)}
         sub={<><Delta v={r.variacion_pct} /> vs {fmtM(r.gasto_prev_sin_iva)} año anterior</>}
-      />
+      >
+        <ComprasExtranjeras porMoneda={r.por_moneda} />
+      </Kpi>
       <Kpi
         titulo="Variación de precios"
         leyenda="inflacion_compras"
@@ -243,6 +245,25 @@ function KPIs({ r, precios, cargando, onPrecios, onProveedores }) {
         valor={r.factura_promedio ? fmtQ(r.factura_promedio) : '—'}
         sub={<>{fmtInt(r.facturas)} facturas · {fmtM(r.gasto_mensual_promedio)}/mes</>}
       />
+    </div>
+  )
+}
+
+// Parte de las compras facturada en dólares o euros: monto en la moneda original y su equivalente en Q
+function ComprasExtranjeras({ porMoneda }) {
+  const ext = (porMoneda || []).filter(m => esExtranjera(m.moneda) && m.gasto_q > 0)
+  if (!ext.length) return null
+  return (
+    <div className="mt-2 pt-2 border-t border-[var(--border-default)] space-y-0.5">
+      <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)] flex items-center gap-1">
+        Facturado en otra moneda <Leyenda k="compras_moneda" />
+      </p>
+      {ext.map(m => (
+        <p key={m.moneda} className="text-xs text-[var(--text-muted)] tabular-nums">
+          <span className="font-semibold text-[var(--info)]">{fmtMonM(m.gasto_original, m.moneda)}</span>
+          {' '}≈ {fmtM(m.gasto_q)} · {m.participacion}%
+        </p>
+      ))}
     </div>
   )
 }
