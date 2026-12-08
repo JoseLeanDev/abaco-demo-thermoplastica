@@ -313,6 +313,7 @@ router.get('/detalle', async (req, res) => {
 //     que el resto del sitio); materia prima → consumo en producción + venta del
 //     kardex. Igual que Rotación de inventarios.
 //   - Cobertura = valor ÷ salida diaria del período.
+//   - Días de inventario de un grupo: metricas.mjs, misma regla que resumirRot (analisis.js).
 //   - ABC por salida: A = artículos que suman el 80% de la salida, B = siguiente
 //     15%, C = último 5%, N = sin salida en el período. Se calcula sobre todo el
 //     universo (la clase de un artículo no cambia al filtrar).
@@ -436,6 +437,9 @@ async function analiticaInventario(P) {
       LEFT JOIN k ON k.codigo_articulo = a.codigo_articulo
       LEFT JOIN kc ON kc.codigo_articulo = a.codigo_articulo
       WHERE s.stock_actual > 0 OR s.stock_en_transito > 0
+         -- Todo lo que tuvo costo de ventas o consumo en el período, para que los días de
+         -- inventario de cada grupo usen el mismo flujo que Rotación (servicios incluidos)
+         OR COALESCE(v.cogs, 0) > 0 OR COALESCE(k.consumo, 0) > 0
          OR (NOT ${NO_INVENTARIO} AND (COALESCE(v.ventas, 0) > 0 OR COALESCE(c.compras, 0) > 0
                                        OR COALESCE(v.ventas_90, 0) > 0 OR COALESCE(c.compras_90, 0) > 0
                                        OR COALESCE(k.consumo_90, 0) > 0))
@@ -478,10 +482,12 @@ async function analiticaInventario(P) {
       valor_transito: Math.round(num(r.transito) * num(r.costo) * 100) / 100,
       ventas: Math.round(ventas), unidades_vendidas: num(r.unidades_vendidas),
       compras: Math.round(compras), unidades_compradas: num(r.unidades_compradas),
-      salida: salida === null ? null : Math.round(salida),
+      salida: salida === null ? null : Math.round(salida * 100) / 100,
       salida_unidades: Math.round(salidaUnidades * 100) / 100,
-      // Las compras no son salida: la materia prima se mide con su consumo del kardex.
-      cogs: esProducto ? Math.round(num(r.cogs)) : 0,
+      // Costo de ventas del período de CUALQUIER clase (la materia prima que se vende directo
+      // también es costo de ventas): entra en los días de inventario del grupo, igual que en
+      // Rotación. La salida del artículo de materia prima sigue siendo su consumo del kardex.
+      cogs: Math.round(num(r.cogs) * 100) / 100,
       consumo_mp: consumo === null ? null : Math.round(consumo),
       meses_demanda_6m: meses6m,
       dias_cobertura: salida > 0 ? Math.round(valor / (salida / P.dias)) : null,
@@ -498,12 +504,15 @@ async function analiticaInventario(P) {
       primera_compra: fecha(r.primera_compra_kardex),
       dias_sin_mov: diasDesde(ultimaMov),
       no_inventario: !!r.no_inventario,
+      // Servicio / no inventariable sin stock: solo aporta su costo de ventas a los días de
+      // inventario del grupo; no se lista ni entra al ABC.
+      solo_costo: !!r.no_inventario && stock <= 0 && num(r.transito) <= 0,
     };
   });
 
   const COLS = Object.keys(filas[0] || {}).concat('abc');
   // ABC por salida del período
-  const conSalida = filas.filter(f => f.salida > 0).sort((a, b) => b.salida - a.salida);
+  const conSalida = filas.filter(f => f.salida > 0 && !f.solo_costo).sort((a, b) => b.salida - a.salida);
   const totalSalida = conSalida.reduce((s, f) => s + f.salida, 0);
   let acum = 0;
   for (const f of conSalida) {

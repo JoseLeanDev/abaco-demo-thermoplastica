@@ -161,7 +161,7 @@ app.listen(PORT, () => {
       const { setupDatabase } = require('../database/setupAuto');
       await setupDatabase();
       console.log('Database setup complete');
-      // Foto diaria del inventario para la rotación con inventario promedio
+      // Foto diaria del inventario (historia propia; la rotación usa el inventario al corte)
       const historial = require('./services/historialInventario');
       try {
         const r = await historial.capturar(db);

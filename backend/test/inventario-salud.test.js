@@ -11,7 +11,7 @@ test('el insumo sin consumo no es capital quieto ni activo y conserva su valor',
   assert.equal(r.quieto, 0);
   assert.equal(r.articulos_quietos, 0);
   assert.equal(r.unidades_quietas, 0);
-  assert.equal(r.dias_cobertura, null);
+  assert.equal(r.dias_cobertura, undefined);        // los días salen de resumirRot
 });
 
 test('el inventario sin consumo no infla la cobertura ni se oculta del total', () => {
@@ -28,7 +28,6 @@ test('el inventario sin consumo no infla la cobertura ni se oculta del total', (
   assert.equal(r.quieto, 2500);
   assert.equal(r.por_validar, 1000000);
   assert.equal(r.valor_evaluable, 3500);
-  assert.equal(r.dias_cobertura, 175);
   assert.equal(r.articulos_quietos, 2);
   assert.equal(r.unidades_quietas, 20);
 });
@@ -72,7 +71,7 @@ test('la materia prima con consumo del kardex se evalúa con su propia salida', 
   assert.equal(mixto.exceso, 100 + 1100);
 });
 
-test('capital inmovilizado cuenta la cobertura de materia prima medida por el kardex', () => {
+test('capital inmovilizado clasifica la materia prima medida por el kardex', () => {
   const r = resumirInv([
     fila('materia_prima', 'lento', 3000, 300),
     fila('materia_prima', 'inmovilizado', 1000),
@@ -81,7 +80,33 @@ test('capital inmovilizado cuenta la cobertura de materia prima medida por el ka
   assert.equal(r.por_validar, 0);
   assert.equal(r.quieto, 4000);
   assert.equal(r.valor_evaluable, 5000);
-  assert.equal(r.dias_cobertura, 250);               // 5,000 ÷ (10 + 10) por día
+  // Antes: 5,000 ÷ (10 + 10) = 250 días, sumando consumo de materia prima y costo de
+  // ventas (doble conteo). Ya no se calcula aquí.
+  assert.equal(r.dias_cobertura, undefined);
+});
+
+test('días de inventario: Inventario (metricas.mjs) y Rotación (resumirRot) dan lo mismo', async () => {
+  const { resumir } = await import('../../frontend/src/components/inventario/metricas.mjs');
+  const { resumirRot } = require('../src/routes/analisis');
+  // Grupo con producto terminado y materia prima que además se vende directo
+  const inv = [
+    { clase: 'producto', estado: 'activo', valor: 2000, valor_transito: 0, salida: 1000, cogs: 1000, quiebre: false },
+    { clase: 'materia_prima', estado: 'activo', valor: 3000, valor_transito: 0, salida: 900, cogs: 200, consumo_mp: 900, quiebre: false },
+    { clase: 'producto', estado: 'sin_stock', valor: 0, valor_transito: 0, salida: 300, cogs: 300, quiebre: false },
+  ];
+  const rot = [
+    { clase: 'producto', inventario: 2000, inventario_hoy: 2000, salida: 1000, cogs: 1000, cogs_prev: 0, consumo_mp: null },
+    { clase: 'materia_prima', inventario: 3000, inventario_hoy: 3000, salida: 900, cogs: 200, cogs_prev: 0, consumo_mp: 900 },
+    { clase: 'producto', inventario: 0, inventario_hoy: 0, salida: 300, cogs: 300, cogs_prev: 0, consumo_mp: null },
+  ];
+  const dias = 100;
+  const a = resumir(inv, dias, 90);
+  const b = resumirRot(rot, 365 / dias);
+  // 5,000 ÷ (1,500 ÷ 100) = 333 días: costo de ventas de todo el grupo, sin sumar el consumo
+  assert.equal(a.dias_inventario, 333);
+  assert.equal(b.dias, 333);
+  // Solo materia prima: su consumo del kardex
+  assert.equal(resumir([inv[1]], dias, 90).dias_inventario, resumirRot([rot[1]], 365 / dias).dias);
 });
 
 test('"comprado y nunca usado" suma el material marcado sin alterar el inventario', async () => {

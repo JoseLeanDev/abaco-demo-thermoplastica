@@ -913,26 +913,39 @@ const TRAMOS_INV = [
 // Texto comparable: minúsculas y sin tildes
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-// GET /api/analisis/inventario-quieto?dim=categoria&categoria=&subcategoria=&sublinea=&estado=&q=
+// GET /api/analisis/inventario-quieto?desde=&hasta=&dim=categoria&categoria=&subcategoria=&sublinea=&estado=&q=
+//   Valor y estados: foto al corte. Días de inventario: con el costo de ventas del período.
 //   q: búsqueda por código o nombre de artículo; todas las palabras deben aparecer
 router.get('/inventario-quieto', async (req, res) => {
   try {
     const db = req.app.get('db');
     const dim = ['categoria', 'subcategoria', 'sublinea', 'articulo'].includes(req.query.dim) ? req.query.dim : 'categoria';
-    const { filas: todas, corte } = await inventarioSalud(db);
+    const P = parsePeriodo(req);
+    const [{ filas: todas, corte }, rot] = await Promise.all([inventarioSalud(db), filasRotacion(db, P)]);
 
-    let filas = todas;
-    for (const k of ['categoria', 'subcategoria', 'sublinea']) {
-      if (req.query[k]) filas = filas.filter(r => r[k] === req.query[k]);
-    }
     const palabras = normalizar(req.query.q).split(/\s+/).filter(Boolean);
-    if (palabras.length) {
-      filas = filas.filter(r => {
-        const texto = normalizar(`${r.codigo_articulo} ${r.articulo}`);
-        return palabras.every(p => texto.includes(p));
-      });
-    }
-    const totales = resumirInv(filas);
+    const seleccion = (rs) => {
+      for (const k of ['categoria', 'subcategoria', 'sublinea']) {
+        if (req.query[k]) rs = rs.filter(r => r[k] === req.query[k]);
+      }
+      if (palabras.length) {
+        rs = rs.filter(r => {
+          const texto = normalizar(`${r.codigo_articulo} ${r.articulo}`);
+          return palabras.every(p => texto.includes(p));
+        });
+      }
+      return rs;
+    };
+    const filas = seleccion(todas);
+    // Días de inventario: el mismo cálculo que Rotación e Inventario (resumirRot), con el
+    // costo de ventas del período de TODOS los artículos del grupo (también los que hoy no
+    // tienen stock). Los estados activo/lento/inmovilizado siguen la regla de 180 días.
+    const filasRot = seleccion(rot.filas);
+    const anual = 365 / P.dias;
+    const diasDe = (rs) => resumirRot(rs, anual).dias;
+    const diasArticulo = new Map(filasRot.map(r => [r.codigo_articulo,
+      r.salida > 0 && r.inventario > 0 ? Math.round(r.inventario / (r.salida / P.dias)) : null]));
+    const totales = { ...resumirInv(filas), dias_cobertura: diasDe(filasRot) };
 
     // Agrupación por el nivel pedido
     const grupos = new Map();
@@ -941,6 +954,12 @@ router.get('/inventario-quieto', async (req, res) => {
       if (!grupos.has(clave)) grupos.set(clave, []);
       grupos.get(clave).push(r);
     }
+    const rotPorGrupo = new Map();
+    for (const r of filasRot) {
+      const clave = dim === 'articulo' ? r.codigo_articulo : r[dim];
+      if (!rotPorGrupo.has(clave)) rotPorGrupo.set(clave, []);
+      rotPorGrupo.get(clave).push(r);
+    }
     const items = [...grupos.entries()].map(([clave, rs]) => {
       const g = resumirInv(rs);
       const a = rs[0];
@@ -948,6 +967,7 @@ router.get('/inventario-quieto', async (req, res) => {
         clave,
         nombre: dim === 'articulo' ? a.articulo : clave,
         ...g,
+        dias_cobertura: rotPorGrupo.has(clave) ? diasDe(rotPorGrupo.get(clave)) : null,
         participacion_quieto: totales.quieto > 0 ? Math.round(g.quieto / totales.quieto * 1000) / 10 : 0,
         ...(dim === 'articulo' ? {
           clase: a.clase, estado: a.estado, dias_sin_mov: a.dias_sin_mov, stock_actual: a.stock_actual,
@@ -985,14 +1005,14 @@ router.get('/inventario-quieto', async (req, res) => {
       .slice(0, 100)
       .map(r => ({
         codigo_articulo: r.codigo_articulo, articulo: r.articulo, clase: r.clase, estado: r.estado,
-        stock_actual: r.stock_actual, valor: Math.round(r.valor), dias_cobertura: r.dias_cobertura,
+        stock_actual: r.stock_actual, valor: Math.round(r.valor), dias_cobertura: diasArticulo.get(r.codigo_articulo) ?? null,
         dias_sin_mov: r.dias_sin_mov, ultima_venta: r.ultima_venta, ultima_compra: r.ultima_compra,
         categoria: r.categoria, subcategoria: r.subcategoria, sublinea: r.sublinea,
       }));
 
     res.json({
       status: 'success',
-      data: { dim, q: palabras.join(' '), fecha_corte: corte, totales, items: items.slice(0, 500), antiguedad, por_clase_estado: porClase, articulos },
+      data: { dim, q: palabras.join(' '), periodo: P.ventana(), fecha_corte: corte, totales, items: items.slice(0, 500), antiguedad, por_clase_estado: porClase, articulos },
     });
   } catch (error) {
     console.error('[GET /analisis/inventario-quieto] Error:', error);
@@ -1003,7 +1023,10 @@ router.get('/inventario-quieto', async (req, res) => {
 // ---------------------------------------------------------------------------
 // Rotación de inventarios
 // ---------------------------------------------------------------------------
-// Rotación = costo de ventas anualizado ÷ inventario promedio (fórmula clásica).
+// Rotación = costo de ventas anualizado ÷ inventario al corte (hoy).
+// Días de inventario = inventario ÷ costo de ventas diario del período = 365 ÷ rotación.
+// ES LA ÚNICA DEFINICIÓN del sitio: Inventario (metricas.mjs), Capital inmovilizado,
+// calificación de línea y el DIO del ciclo de caja dan el mismo número para el mismo grupo.
 //
 // - Empresa, categoría, subcategoría y sublínea: COSTO DE VENTAS ÷ inventario. El
 //   costo de ventas ya incluye la materia prima consumida, así que no se le suman
@@ -1015,9 +1038,9 @@ router.get('/inventario-quieto', async (req, res) => {
 // - Costo de ventas por artículo: mismo criterio que el resto del sitio (margen
 //   solo con líneas con costo); si el artículo no tiene ninguna línea con costo
 //   se usa el margen global del período.
-// - Inventario promedio: promedio de las fotos diarias de analitica.hist_inventario
-//   dentro del período. Si no hay fotos en el período (historial desde 2026-10-09),
-//   se usa el inventario de hoy y la respuesta lo indica.
+// - Inventario: valor a costo al último corte (decisión 2026-12-08, para que todas las
+//   páginas y el ciclo de caja cuadren). El promedio de las fotos diarias de
+//   analitica.hist_inventario (desde 2026-10-09) se devuelve solo como dato informativo.
 const TRAMOS_ROT = [
   { id: 'd30',     hasta: 30 },
   { id: 'd60',     hasta: 60 },
@@ -1107,12 +1130,17 @@ async function salidaPorArticulo(db, P) {
       ) x GROUP BY 1, 2`),
     // Consumo en producción + venta directa del kardex (para lo que no es producto)
     db.allAsync(`
-      SELECT codigo_articulo,
-        COALESCE(SUM(salida) FILTER (WHERE fecha BETWEEN ${P.D} AND ${P.H}), 0)         AS consumo,
-        COALESCE(SUM(salida) FILTER (WHERE fecha BETWEEN ${P.prevD} AND ${P.prevH}), 0) AS consumo_prev
-      FROM analitica.v_kardex_salida
-      WHERE grupo IN ('produccion', 'venta') AND fecha BETWEEN LEAST(${P.D}, ${P.prevD}) AND GREATEST(${P.H}, ${P.prevH})
-      GROUP BY codigo_articulo`).catch(() => []),
+      SELECT k.codigo_articulo, a.articulo_id, a.descripcion AS articulo,
+        ${limpio('a.marca', 'Sin categoría')}    AS categoria,
+        ${limpio('a.linea', 'Sin subcategoría')} AS subcategoria,
+        ${limpio('a.sublinea', 'Sin sublínea')}  AS sublinea,
+        thermoplastica.clase_tipo_uso(a.tipo_uso) AS clase_erp,
+        COALESCE(SUM(k.salida) FILTER (WHERE k.fecha BETWEEN ${P.D} AND ${P.H}), 0)         AS consumo,
+        COALESCE(SUM(k.salida) FILTER (WHERE k.fecha BETWEEN ${P.prevD} AND ${P.prevH}), 0) AS consumo_prev
+      FROM analitica.v_kardex_salida k
+      JOIN thermoplastica.dim_articulo a ON a.codigo_articulo = k.codigo_articulo
+      WHERE k.grupo IN ('produccion', 'venta') AND k.fecha BETWEEN LEAST(${P.D}, ${P.prevD}) AND GREATEST(${P.H}, ${P.prevH})
+      GROUP BY 1, 2, 3, 4, 5, 6, 7`).catch(() => []),
   ]);
   const r = { t: Date.now(), filas, hist, serie, kardex };
   cacheSalida.set(key, r);
@@ -1145,6 +1173,7 @@ function resumirRot(rs, anual) {
     articulos: rs.filter(r => r.inventario > 0).length,
     inventario: Math.round(inventario),
     inventario_hoy: Math.round(suma('inventario_hoy')),
+    inventario_promedio: Math.round(rs.reduce((s, r) => s + (r.inventario_promedio || 0), 0)),
     cogs: Math.round(cogs),
     cogs_prev: Math.round(suma('cogs_prev')),
     consumo_mp: Math.round(consumoMP),
@@ -1159,7 +1188,7 @@ function resumirRot(rs, anual) {
   };
 }
 
-// Artículos del período con su inventario promedio y su salida (costo de ventas o consumo),
+// Artículos del período con su inventario al corte y su salida (costo de ventas o consumo),
 // con el alcance de la petición. La usan Rotación y la calificación de línea del panel.
 async function filasRotacion(db, P) {
   const [{ filas: stock, corte }, sal] = await Promise.all([inventarioSalud(db), salidaPorArticulo(db, P)]);
@@ -1184,8 +1213,18 @@ async function filasRotacion(db, P) {
       cogs: 0, cogs_prev: 0, compras: 0, compras_prev: 0, ventas: 0, alguna_venta: false,
     });
   }
-  // El kardex solo completa artículos que ya están en la selección (stock o ventas/compras con alcance)
   const consumoKardex = new Map(sal.kardex.map(k => [k.codigo_articulo, k]));
+  // Artículos que solo salieron por el kardex en el período (intermedios hechos en planta, sin
+  // stock hoy ni ventas/compras): su consumo también es flujo del grupo, igual que en Inventario.
+  // El kardex ya viene recortado por el alcance (alcance.js).
+  for (const k of sal.kardex) {
+    if (porCodigo.has(k.codigo_articulo) || !(Number(k.consumo) > 0)) continue;
+    porCodigo.set(k.codigo_articulo, {
+      articulo_id: Number(k.articulo_id), codigo_articulo: k.codigo_articulo, articulo: k.articulo, clase: null,
+      categoria: k.categoria, subcategoria: k.subcategoria, sublinea: k.sublinea, clase_erp: k.clase_erp,
+      inventario_hoy: 0, stock_actual: 0, cogs: 0, cogs_prev: 0, compras: 0, compras_prev: 0, ventas: 0, alguna_venta: false,
+    });
+  }
   for (const f of sal.filas) {
     const r = porCodigo.get(f.codigo_articulo) || {
       codigo_articulo: f.codigo_articulo, articulo: f.articulo, clase: null,
@@ -1203,13 +1242,14 @@ async function filasRotacion(db, P) {
   const filas = [...porCodigo.values()].map(r => {
     // Misma clasificación que capital inmovilizado: Tipo Uso del ERP; sin él, se deduce de la historia
     const clase = r.clase || r.clase_erp || (r.alguna_venta ? 'producto' : r.compras > 0 || r.compras_prev > 0 ? 'materia_prima' : 'sin_movimiento');
-    const inventario = base.usa_inventario_hoy ? r.inventario_hoy : (promedio.get(r.articulo_id) || 0);
+    const inventario = r.inventario_hoy || 0;
+    const inventario_promedio = base.usa_inventario_hoy ? inventario : (promedio.get(r.articulo_id) || 0);
     const k = consumoKardex.get(r.codigo_articulo);
     const consumo = Math.max(Number(k?.consumo) || 0, 0);
     const salida = clase === 'producto' ? r.cogs : consumo;
     const salida_prev = clase === 'producto' ? r.cogs_prev : Math.max(Number(k?.consumo_prev) || 0, 0);
-    return { ...r, clase, inventario, salida, salida_prev, consumo_mp: clase === 'producto' ? null : consumo };
-  }).filter(r => r.inventario > 0 || r.salida > 0);
+    return { ...r, clase, inventario, inventario_promedio, salida, salida_prev, consumo_mp: clase === 'producto' ? null : consumo };
+  }).filter(r => r.inventario > 0 || r.salida > 0 || r.cogs > 0);
   return { filas, base, corte, sal };
 }
 

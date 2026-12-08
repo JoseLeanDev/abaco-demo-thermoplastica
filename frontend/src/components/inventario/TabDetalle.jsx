@@ -68,6 +68,7 @@ export default function TabDetalle({ filas, dias, objetivo, vista, setVista }) {
     const rs = filas
       .map(f => ({ ...f, exceso: excesoDe(f, dias, objetivo), salida_mes: f.salida / dias * 30 }))
       .filter(f =>
+        !f.solo_costo &&
         rapido.fn(f, f.exceso) &&
         (!tramo || f.tramo === tramo.id) &&
         (!palabras.length || palabras.every(p => normalizar(`${f.codigo} ${f.descripcion} ${f.proveedor || ''} ${f.sublinea}`).includes(p)))

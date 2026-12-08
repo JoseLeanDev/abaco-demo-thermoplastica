@@ -354,7 +354,7 @@ export const LEYENDAS = {
       <L>
         <li><strong>Ventas:</strong> 50 + 3 × variación % de ventas contra el mismo período del año anterior (igual que el Health Score).</li>
         <li><strong>Margen:</strong> 70 + 8 × cambio del margen bruto en puntos contra el año anterior. Se mide contra la misma línea porque cada una tiene su propio nivel de margen.</li>
-        <li><strong>Rotación:</strong> días de inventario de la página Rotación (inventario promedio ÷ salida diaria). 60 días o menos = 100; 365 o más = 0.</li>
+        <li><strong>Rotación:</strong> días de inventario de la línea, el mismo de Rotación, Inventario y Capital inmovilizado (inventario al corte ÷ costo de ventas diario). 60 días o menos = 100; 365 o más = 0.</li>
         <li><strong>Inv. quieto:</strong> % del valor en stock lento o inmovilizado (mismo criterio que Capital inmovilizado). 20% o menos = 100; 90% o más = 0.</li>
         <li><strong>Quiebres:</strong> % de los artículos con demanda recurrente (salida en 3 de los últimos 6 meses) que están en cero y sin tránsito. 0% = 100; 33% o más = 0.</li>
       </L>
@@ -381,9 +381,9 @@ export const LEYENDAS = {
     titulo: 'Gastos operativos',
     texto: <>Compras sin IVA del período de artículos con categoría “Gastos de Operación” en el ERP. % = gastos ÷ ventas del período.</>,
   },
-  rotacion_inventario: {
+  rotacion_inventario_ventas: {
     titulo: 'Rotación de inventarios',
-    texto: <>Costo vendido anualizado ÷ inventario (producto terminado + materia prima: la materia prima termina convertida en costo de ventas). Si la selección es solo materia prima, se usa su consumo en producción anualizado ÷ su inventario, medido con el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa). Las compras nunca se usan como consumo.</>,
+    texto: <>Costo vendido anualizado ÷ inventario al corte (producto terminado + materia prima: la materia prima termina convertida en costo de ventas). Si la selección es solo materia prima, se usa su consumo en producción anualizado ÷ su inventario, medido con el kardex del ERP. Las compras nunca se usan como consumo.</>,
   },
   mix_lineas: {
     titulo: 'Mix de líneas',
@@ -730,11 +730,14 @@ export const LEYENDAS = {
   },
   inv_dias: {
     titulo: 'Días de inventario',
-    texto: <>Valor de todo el stock (producto terminado + materia prima) ÷ costo vendido diario. Si la selección es solo materia prima: su valor ÷ consumo diario en producción (kardex del ERP). No se suman ambos flujos: la materia prima consumida reaparece en el costo de ventas. Rotación = 365 ÷ días.</>,
+    texto: <>
+      Valor del stock a costo al corte ÷ costo de ventas diario del período (costo de ventas del período ÷ días del período) de todos los artículos del grupo, incluida la materia prima que se vende directo y los que hoy no tienen stock. Si el grupo es solo materia prima: su valor ÷ su consumo diario en producción + venta del kardex del ERP. Los dos flujos nunca se suman: la materia prima consumida ya está dentro del costo de ventas.
+      <Nota>Es el mismo número en Inventario, Rotación de inventarios, Capital inmovilizado y la calificación de línea del panel. Rotación = 365 ÷ días.</Nota>
+    </>,
   },
   inv_cobertura: {
     titulo: 'Cobertura por artículo',
-    texto: <>Valor en stock ÷ salida diaria del período. Producto terminado: costo vendido. Materia prima: consumo en producción + venta directa, según el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa).</>,
+    texto: <>Días de inventario de cada artículo (el mismo número que en Rotación y Capital inmovilizado): valor en stock al corte ÷ salida diaria del período. Producto terminado: costo vendido. Materia prima: consumo en producción + venta directa, según el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa).</>,
   },
   inv_objetivo: {
     titulo: 'Cobertura objetivo',
@@ -1108,7 +1111,7 @@ export const LEYENDAS = {
     texto: <>
       Cuántas veces al año se vende y repone todo el inventario.
       <L>
-        <li><strong>Fórmula:</strong> costo de ventas ÷ inventario promedio, ambos a costo.</li>
+        <li><strong>Fórmula:</strong> costo de ventas ÷ inventario al corte, ambos a costo.</li>
         <li>El costo de ventas del período se lleva a un año (× 365 ÷ días del período) para comparar períodos de distinto largo.</li>
       </L>
       <Nota>Más alto es mejor: 4× significa que el inventario se renueva cada 3 meses. Un grupo que solo tiene materia prima se mide con su consumo en producción del kardex del ERP (ver “Rotación por tipo”); nunca con las compras.</Nota>
@@ -1116,7 +1119,10 @@ export const LEYENDAS = {
   },
   dias_inventario_rot: {
     titulo: 'Días de inventario',
-    texto: <>365 ÷ rotación comercial. Se calcula sobre artículos con venta directa observada. El DIO del ciclo de caja tiene otro alcance y no es necesariamente igual.</>,
+    texto: <>
+      Valor del stock a costo al corte ÷ costo de ventas diario del período (costo de ventas del período ÷ días del período) de todos los artículos del grupo, incluida la materia prima que se vende directo y los que hoy no tienen stock. Si el grupo es solo materia prima: su valor ÷ su consumo diario en producción + venta del kardex del ERP. Los dos flujos nunca se suman: la materia prima consumida ya está dentro del costo de ventas.
+      <Nota>Es el mismo número en Inventario, Rotación de inventarios, Capital inmovilizado y la calificación de línea del panel. Rotación = 365 ÷ días.</Nota>
+    </>,
   },
   costo_ventas_rot: {
     titulo: 'Costo de ventas',
@@ -1126,15 +1132,14 @@ export const LEYENDAS = {
     </>,
   },
   inventario_promedio: {
-    titulo: 'Inventario promedio',
+    titulo: 'Inventario al corte',
     texto: <>
-      Promedio del valor del inventario a costo en las fotos diarias del período.
-      <Nota>El ERP no guarda el inventario de días pasados. La plataforma guarda una foto diaria desde el 9 oct 2026; mientras se arma la historia, el promedio usa las fotos disponibles o, si no hay ninguna en el período, el inventario de hoy.</Nota>
+      Valor del inventario a costo en la foto más reciente del ERP. Es la base de la rotación y de los días de inventario en todo el sitio (Inventario, Capital inmovilizado, panel y ciclo de caja), para que el mismo grupo dé el mismo número en cualquier página.
     </>,
   },
   rotacion_por_tipo: {
     titulo: 'Rotación por tipo',
-    texto: <>Producto terminado: costo de ventas ÷ inventario promedio. Materia prima: consumo en producción del período ÷ inventario promedio, medido con el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa).</>,
+    texto: <>Producto terminado: costo de ventas ÷ inventario al corte. Materia prima: consumo en producción del período ÷ inventario al corte, medido con el kardex del ERP (salidas de bodega a producción menos el sobrante que regresa, más venta directa).</>,
   },
   salida_articulo: {
     titulo: 'Salida por artículo',
@@ -1246,8 +1251,12 @@ export const LEYENDAS = {
     texto: <>Capital quieto = inmovilizado + lento. <br />% quieto = capital quieto ÷ inventario a costo.</>,
   },
   cobertura: {
-    titulo: 'Cobertura (días)',
-    texto: <>Valor del stock ÷ salida diaria de los últimos 180 días: costo vendido para producto terminado y consumo en producción + venta del kardex del ERP para materia prima. Las compras no equivalen a consumo.</>,
+    titulo: 'Días de inventario',
+    texto: <>
+      Valor del stock a costo al corte ÷ costo de ventas diario del período (costo de ventas del período ÷ días del período) de todos los artículos del grupo, incluida la materia prima que se vende directo y los que hoy no tienen stock. Si el grupo es solo materia prima: su valor ÷ su consumo diario en producción + venta del kardex del ERP. Los dos flujos nunca se suman: la materia prima consumida ya está dentro del costo de ventas.
+      <Nota>Es el mismo número en Inventario, Rotación de inventarios, Capital inmovilizado y la calificación de línea del panel. Rotación = 365 ÷ días.</Nota>
+      <Nota>Los días usan el período del filtro; los estados activo, lento e inmovilizado se miden siempre con los últimos 180 días.</Nota>
+    </>,
   },
   unidades: {
     titulo: 'Unidades en stock',

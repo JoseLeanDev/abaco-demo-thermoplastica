@@ -8,9 +8,10 @@ import { dec2 } from '../analisis/formato'
 // Análisis ABC por salida del período (Pareto) cruzado con la cobertura del stock.
 export default function TabAbc({ filas, tot, dias, objetivo, setAbc, irDetalle }) {
   const clases = useMemo(() => {
-    const totalSkus = filas.length || 1
+    const articulos = filas.filter(f => !f.solo_costo)
+    const totalSkus = articulos.length || 1
     return ABCS.map(a => {
-      const rs = filas.filter(f => f.abc === a.id)
+      const rs = articulos.filter(f => f.abc === a.id)
       const r = resumir(rs, dias, objetivo)
       return {
         ...a, ...r,

@@ -30,6 +30,7 @@ export default function Existencias({ filas }) {
   const lista = useMemo(() => {
     const palabras = normalizar(busqueda).split(/\s+/).filter(Boolean)
     const rs = filas.filter(f =>
+      !f.solo_costo &&
       (!soloConStock || f.stock > 0) &&
       (!palabras.length || palabras.every(p => normalizar(`${f.codigo} ${f.descripcion} ${f.sublinea}`).includes(p)))
     )

@@ -9,7 +9,6 @@ import {
   ChevronRightIcon,
   ClockIcon,
   CubeIcon,
-  InformationCircleIcon,
   LightBulbIcon,
   MagnifyingGlassIcon,
   ScaleIcon,
@@ -30,7 +29,7 @@ import { dec2 } from '../components/analisis/formato'
  * Rotación de inventarios por Categoría › Subcategoría › Sublínea › Artículo
  * (página secundaria de Análisis).
  *
- *   Rotación = costo de ventas anualizado ÷ inventario promedio
+ *   Rotación = costo de ventas anualizado ÷ inventario al corte (mismo cálculo que Inventario y Capital inmovilizado)
  *   Días de inventario = 365 ÷ rotación
  *
  * La materia prima no se vende: a nivel artículo (y en grupos que solo tienen
@@ -151,7 +150,6 @@ export default function RotacionInventario() {
 
   const t = d?.totales
   const flujo = t?.base_rotacion === 'consumo' ? 'consumo' : 'costo de ventas'
-  const base = d?.base_inventario
   const tipoProd = d?.por_tipo?.find(x => x.clase === 'producto')
   const tipoMP = d?.por_tipo?.find(x => x.clase === 'materia_prima')
   // Grupo más pesado en inventario que rota más lento que el promedio (para el resumen)
@@ -175,19 +173,6 @@ export default function RotacionInventario() {
           <PeriodoActivo nota="costo de ventas del período, anualizado" className="mt-1" />
         </div>
       </div>
-
-      {/* Base del inventario promedio */}
-      {base && (base.usa_inventario_hoy || base.fotos < 30) && (
-        <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-secondary)] p-3 flex gap-2.5 text-xs text-[var(--text-secondary)]">
-          <InformationCircleIcon className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-muted)]" />
-          <p>
-            {base.usa_inventario_hoy
-              ? <>No hay fotos del inventario dentro de este período, así que se usa el <strong>inventario de hoy</strong> como inventario promedio.</>
-              : <>Inventario promedio de <strong>{base.fotos} foto{base.fotos === 1 ? '' : 's'}</strong> del inventario ({base.fotos === 1 ? fmtFecha(base.primera_foto) : `${fmtFecha(base.primera_foto)} – ${fmtFecha(base.ultima_foto)}`}).</>}
-            {' '}El ERP no guarda el inventario de días pasados; desde el 9 oct 2026 la plataforma guarda una foto diaria, y el promedio del período se va completando solo.
-          </p>
-        </div>
-      )}
 
       {/* Filtros */}
       <FiltroProducto value={filtro} onChange={setFiltro} fuente="inventario" />
@@ -236,7 +221,7 @@ export default function RotacionInventario() {
             <div className="kpi-card">
               <span className="kpi-label flex items-center gap-1">Rotación de inventarios <Leyenda k="rotacion_inventario" /></span>
               <p className={`kpi-value ${tonoDias(t.dias)}`}>{fmtRot(t.rotacion)} <span className="text-sm font-normal text-[var(--text-muted)]">al año</span></p>
-              <p className="text-xs text-[var(--text-muted)] mt-1">{t.base_rotacion === 'consumo' ? 'consumo de materia prima' : 'costo de ventas'} ÷ inventario promedio</p>
+              <p className="text-xs text-[var(--text-muted)] mt-1">{t.base_rotacion === 'consumo' ? 'consumo de materia prima' : 'costo de ventas'} ÷ inventario al corte</p>
             </div>
             <div className="kpi-card">
               <span className="kpi-label flex items-center gap-1">Días de inventario <Leyenda k="dias_inventario_rot" /></span>
@@ -267,9 +252,9 @@ export default function RotacionInventario() {
             </div>
             )}
             <div className="kpi-card">
-              <span className="kpi-label flex items-center gap-1">Inventario promedio <Leyenda k="inventario_promedio" /></span>
+              <span className="kpi-label flex items-center gap-1">Inventario al corte <Leyenda k="inventario_promedio" /></span>
               <p className="kpi-value">{fmtM(t.inventario)}</p>
-              <p className="text-xs text-[var(--text-muted)] mt-1">{fmtInt(t.articulos)} artículos · {base?.usa_inventario_hoy ? 'inventario de hoy' : `${base?.fotos} foto${base?.fotos === 1 ? '' : 's'}`}</p>
+              <p className="text-xs text-[var(--text-muted)] mt-1">{fmtInt(t.articulos)} artículos{d?.fecha_corte ? <> · al {fmtFecha(d.fecha_corte)}</> : ''}</p>
             </div>
           </>
         )}
@@ -418,7 +403,7 @@ export default function RotacionInventario() {
               </table>
               {d.sin_inventario?.cogs > 0 && (
                 <p className="text-[11px] text-[var(--text-muted)] mt-2">
-                  No se muestran {d.sin_inventario.grupos.length} {nivel.plural.toLowerCase()} sin inventario ({d.sin_inventario.grupos.slice(0, 4).join(', ')}{d.sin_inventario.grupos.length > 4 ? '…' : ''}): servicios o artículos sin stock en el inventario promedio. Su costo de ventas ({fmtM(d.sin_inventario.cogs)}, {dec2(d.sin_inventario.pct_cogs)}% del total) sí entra en la rotación total.
+                  No se muestran {d.sin_inventario.grupos.length} {nivel.plural.toLowerCase()} sin inventario ({d.sin_inventario.grupos.slice(0, 4).join(', ')}{d.sin_inventario.grupos.length > 4 ? '…' : ''}): servicios o artículos sin stock al corte. Su costo de ventas ({fmtM(d.sin_inventario.cogs)}, {dec2(d.sin_inventario.pct_cogs)}% del total) sí entra en la rotación total.
                 </p>
               )}
               {filas.some(f => !f.cogs && f.consumo_mp > 0) && (
@@ -476,7 +461,7 @@ export default function RotacionInventario() {
                 { label: 'Sublínea', get: a => a.sublinea },
                 { label: 'Tipo', get: a => CLASES[a.clase] },
                 { label: 'Stock', get: a => a.stock_actual },
-                { label: 'Inventario promedio (costo)', get: a => a.inventario },
+                { label: 'Inventario al corte (costo)', get: a => a.inventario },
                 { label: 'Salida del período (costo)', get: a => a.salida },
                 { label: 'Rotación anual', get: a => a.rotacion },
                 { label: 'Días de inventario', get: a => a.dias },
@@ -523,7 +508,7 @@ export default function RotacionInventario() {
       )}
 
       <p className="text-xs text-[var(--text-muted)]">
-        Rotación = costo de ventas del período × (365 ÷ días del período) ÷ inventario promedio a costo. Días de inventario = 365 ÷ rotación.
+        Días de inventario = inventario a costo al corte ÷ costo de ventas diario del período (todos los artículos del grupo; si el grupo es solo materia prima, su consumo en producción). Rotación = 365 ÷ días. Es el mismo cálculo de Inventario y Capital inmovilizado.
       </p>
     </div>
   )

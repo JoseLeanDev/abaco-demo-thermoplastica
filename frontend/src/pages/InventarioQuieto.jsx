@@ -19,6 +19,8 @@ import { fmtM, fmtQ, tooltipStyle } from '../components/analisis/formato'
 import { Leyenda } from '../components/analisis/leyendasInventario'
 import { exportarExcel } from '../services/excel'
 import { dec2 } from '../components/analisis/formato'
+import { usePeriodo } from '../context/PeriodoContext'
+import { PeriodoActivo } from '../components/common/FiltroPeriodo'
 
 /**
  * Capital inmovilizado en inventario por Categoría › Subcategoría › Sublínea › Artículo
@@ -104,6 +106,7 @@ function ultimoMovimiento(a) {
 export default function InventarioQuieto() {
   // Filtro Categoría › Subcategoría › Sublínea; hacer clic en una fila lo va rellenando
   const [filtro, setFiltro] = useState(FILTRO_VACIO)
+  const { params: periodo } = usePeriodo()
   const path = NIVELES_PRODUCTO.filter(n => filtro[n.dim]).map(n => ({ dim: n.dim, clave: filtro[n.dim] }))
   const [estadoLista, setEstadoLista] = useState('')
   const [orden, setOrden] = useState({ col: 'quieto', dir: 'desc' })
@@ -124,8 +127,8 @@ export default function InventarioQuieto() {
   const titulo = path.length ? path[path.length - 1].clave : 'Todo el inventario'
 
   const { data, isLoading, isPreviousData } = useQuery(
-    ['inventario-quieto', nivel.dim, JSON.stringify(filtros), estadoLista, q],
-    () => endpoints.analisis.inventarioQuieto({ ...filtros, dim: nivel.dim, estado: estadoLista || undefined, q: q || undefined }),
+    ['inventario-quieto', periodo.desde, periodo.hasta, nivel.dim, JSON.stringify(filtros), estadoLista, q],
+    () => endpoints.analisis.inventarioQuieto({ ...periodo, ...filtros, dim: nivel.dim, estado: estadoLista || undefined, q: q || undefined }),
     { keepPreviousData: true, staleTime: 5 * 60 * 1000 }
   )
   // Solo datos del nivel actual (evita clics sobre filas de otro nivel). Cada
@@ -178,6 +181,7 @@ export default function InventarioQuieto() {
             Dónde está el dinero quieto, por categoría, subcategoría y sublínea
             {d?.fecha_corte && <> · stock al {fmtFecha(d.fecha_corte)} <Leyenda k="corte" /></>}
           </p>
+          <PeriodoActivo nota="días de inventario con el costo de ventas del período; estados con los últimos 180 días" className="mt-1" />
         </div>
       </div>
 
@@ -241,7 +245,7 @@ export default function InventarioQuieto() {
               <p className="text-xs text-[var(--text-muted)] mt-1">{t.total > 0 ? ((t.activo / t.total) * 100).toFixed(1) : 0}% del inventario</p>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label flex items-center gap-1">Cobertura <Leyenda k="cobertura" /></span>
+              <span className="kpi-label flex items-center gap-1">Días de inventario <Leyenda k="cobertura" /></span>
               <p className="kpi-value">{fmtDias(t.dias_cobertura)}</p>
               <p className="text-xs text-[var(--text-muted)] mt-1">{fmtInt(t.articulos_quietos)} de {fmtInt(t.articulos)} artículos quietos</p>
             </div>
@@ -315,7 +319,7 @@ export default function InventarioQuieto() {
                       {hayPorValidar && <Th col="por_validar" ayuda="por_validar">Por validar</Th>}
                       <Th col="pct_quieto" ayuda="quieto">% quieto</Th>
                     </>}
-                    <Th col="dias_cobertura" ayuda="cobertura">Cobertura</Th>
+                    <Th col="dias_cobertura" ayuda="cobertura">Días inv.</Th>
                     {esHoja ? <>
                       <Th col="dias_sin_mov" ayuda="antiguedad">Último movimiento</Th>
                       <Th col="estado" align="left">Estado</Th>
@@ -406,7 +410,7 @@ export default function InventarioQuieto() {
                   { label: 'Estado', get: a => ESTADOS[a.estado]?.nombre },
                   { label: 'Unidades en stock', get: a => a.stock_actual },
                   { label: 'Valor a costo', get: a => a.valor },
-                  { label: 'Cobertura (días)', get: a => a.dias_cobertura },
+                  { label: 'Días de inventario', get: a => a.dias_cobertura },
                   { label: 'Días sin movimiento', get: a => a.dias_sin_mov },
                   { label: 'Última venta', get: a => fmtFecha(a.ultima_venta) },
                   { label: 'Última compra', get: a => fmtFecha(a.ultima_compra) },
@@ -426,7 +430,7 @@ export default function InventarioQuieto() {
                   <th className="text-left font-semibold pb-2 px-2">Estado</th>
                   <th className="text-right font-semibold pb-2 px-2">Unidades <Leyenda k="unidades" /></th>
                   <th className="text-right font-semibold pb-2 px-2">Valor</th>
-                  <th className="text-right font-semibold pb-2 px-2 hidden sm:table-cell">Cobertura <Leyenda k="cobertura" /></th>
+                  <th className="text-right font-semibold pb-2 px-2 hidden sm:table-cell">Días inv. <Leyenda k="cobertura" /></th>
                   <th className="text-right font-semibold pb-2 pl-2">Último movimiento <Leyenda k="antiguedad" /></th>
                 </tr>
               </thead>

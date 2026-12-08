@@ -69,7 +69,7 @@ export default function Inventario() {
 
   const limpiar = () => { setProducto(FILTRO_VACIO); setClase(''); setAbc(''); setProveedor(null) }
   const irDetalle = (v) => { setVista({ rapido: 'todos', tramo: '', ...v }); setTab('detalle') }
-  const exportar = () => exportarExcel(`inventario_${d?.fecha_corte || 'hoy'}.xlsx`, COLUMNAS_DETALLE(dias, objetivo), filas)
+  const exportar = () => exportarExcel(`inventario_${d?.fecha_corte || 'hoy'}.xlsx`, COLUMNAS_DETALLE(dias, objetivo), filas.filter(f => !f.solo_costo))
 
   const ctx = { filas, todas, tot, dias, objetivo, setObjetivo, producto, setProducto, setClase, setAbc, setProveedor, irDetalle, vista, setVista, setTab, periodo: d?.periodo }
 
