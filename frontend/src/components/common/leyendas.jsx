@@ -725,8 +725,8 @@ export const LEYENDAS = {
     </>,
   },
   inv_salida: {
-    titulo: 'Salida comercial del período',
-    texto: <>Costo de ventas del artículo. Las salidas a producción no están disponibles y se muestran como pendientes; no se estiman a partir de las compras. Salida mensual = costo vendido ÷ días del período × 30.</>,
+    titulo: 'Salida mensual del período',
+    texto: <>En quetzales a costo y, debajo, en unidades del artículo. Producto terminado: costo de ventas y unidades facturadas. Materia prima y consumo: consumo en producción más venta, según el kardex del ERP (valor y cantidad de las mismas salidas). Las compras no cuentan como salida. Salida mensual = salida del período ÷ días del período × 30.</>,
   },
   inv_dias: {
     titulo: 'Días de inventario',

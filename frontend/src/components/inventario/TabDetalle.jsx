@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowDownTrayIcon, ListBulletIcon, MagnifyingGlassIcon, TruckIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { Seccion, Th, exportarExcel, fmtInt, fmtM, fmtQ, ordenar, td } from '../compras/comun'
-import { ABC, CLASE, ESTADO, TRAMOS, excesoDe, fmtDias, fmtNum, normalizar } from './datos'
+import { ABC, CLASE, ESTADO, TRAMOS, excesoDe, fmtDias, fmtNum, fmtUnid, normalizar } from './datos'
 import { colorDias } from './TabResumen'
 import { EstadoBadge } from './TabAccion'
 
@@ -37,6 +37,8 @@ export const COLUMNAS_DETALLE = (dias, objetivo) => [
   { label: 'Valor en stock', get: f => f.valor.toFixed(2) },
   { label: 'Salida del período', get: f => f.salida ?? '' },
   { label: 'Salida mensual', get: f => f.salida === null ? '' : (f.salida / dias * 30).toFixed(2) },
+  { label: 'Salida del período (unidades)', get: f => f.salida_unidades ?? '' },
+  { label: 'Salida mensual (unidades)', get: f => f.salida_unidades == null ? '' : (f.salida_unidades / dias * 30).toFixed(2) },
   { label: 'Días de cobertura', get: f => f.dias_cobertura ?? '' },
   { label: `Exceso sobre ${objetivo} días`, get: f => excesoDe(f, dias, objetivo)?.toFixed(2) ?? '' },
   { label: 'Quiebre', get: f => (f.quiebre ? 'Sí' : '') },
@@ -164,7 +166,12 @@ export default function TabDetalle({ filas, dias, objetivo, vista, setVista }) {
                 </td>
                 <td className={`${td} text-right tabular-nums text-[var(--text-secondary)]`}>{f.costo > 0 ? fmtQ(f.costo) : '—'}</td>
                 <td className={`${td} text-right tabular-nums font-semibold`}>{f.valor > 0 ? fmtM(f.valor) : '—'}</td>
-                <td className={`${td} text-right tabular-nums text-[var(--text-secondary)]`}>{f.salida > 0 ? fmtM(f.salida_mes) : '—'}</td>
+                <td className={`${td} text-right tabular-nums text-[var(--text-secondary)]`}>
+                  {f.salida > 0 ? fmtM(f.salida_mes) : '—'}
+                  {f.salida_unidades > 0 && (
+                    <p className="text-xs text-[var(--text-muted)]">{fmtUnid(f.salida_unidades / dias * 30)} u.</p>
+                  )}
+                </td>
                 <td className={`${td} text-right tabular-nums font-medium ${colorDias(f.dias_cobertura)}`}>
                   {f.valor > 0 ? (f.dias_cobertura === null ? (f.estado === 'por_validar' ? 'por validar' : f.clase === 'producto' ? 'sin venta medida' : 'sin consumo') : fmtDias(f.dias_cobertura)) : '—'}
                 </td>

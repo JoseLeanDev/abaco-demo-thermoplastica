@@ -379,6 +379,7 @@ async function analiticaInventario(P) {
       ), k AS (
         SELECT codigo_articulo,
                COALESCE(SUM(salida) FILTER (WHERE fecha BETWEEN ${P.D} AND ${P.H}), 0) AS consumo,
+               COALESCE(SUM(salida_cantidad) FILTER (WHERE fecha BETWEEN ${P.D} AND ${P.H}), 0) AS consumo_unidades,
                COALESCE(SUM(salida) FILTER (WHERE fecha > CURRENT_DATE - 90), 0)       AS consumo_90,
                COUNT(DISTINCT DATE_TRUNC('month', fecha))
                  FILTER (WHERE fecha > CURRENT_DATE - 180 AND es_salida)               AS meses_consumo_6m,
@@ -421,7 +422,7 @@ async function analiticaInventario(P) {
              COALESCE(v.ventas_90, 0) AS ventas_90, COALESCE(v.meses_venta_6m, 0) AS meses_venta_6m, v.ultima_venta,
              COALESCE(c.compras, 0) AS compras, COALESCE(c.unidades, 0) AS unidades_compradas,
              COALESCE(c.compras_90, 0) AS compras_90, COALESCE(c.meses_compra_6m, 0) AS meses_compra_6m, c.ultima_compra,
-             COALESCE(k.consumo, 0) AS consumo, COALESCE(k.consumo_90, 0) AS consumo_90,
+             COALESCE(k.consumo, 0) AS consumo, COALESCE(k.consumo_unidades, 0) AS consumo_unidades, COALESCE(k.consumo_90, 0) AS consumo_90,
              COALESCE(k.meses_consumo_6m, 0) AS meses_consumo_6m, k.ultima_salida, COALESCE(k.se_produce, false) AS se_produce,
              COALESCE(kc.veces_comprado, 0) AS veces_comprado, kc.primera_compra_kardex,
              ${NO_INVENTARIO} AS no_inventario
@@ -458,6 +459,9 @@ async function analiticaInventario(P) {
     // Materia prima y consumo: salida = consumo en producción + venta del kardex
     const consumo = esProducto ? null : Math.max(num(r.consumo), 0);
     const salida = esProducto ? num(r.cogs) : consumo;
+    // Las mismas salidas en unidades: producto = unidades facturadas del período (la base del
+    // costo de ventas); materia prima = cantidad del kardex (v_kardex_salida.salida_cantidad, 036).
+    const salidaUnidades = esProducto ? num(r.unidades_vendidas) : Math.max(num(r.consumo_unidades), 0);
     const salida90 = esProducto ? num(r.ventas_90) : num(r.consumo_90);
     const meses6m = parseInt(esProducto ? r.meses_venta_6m : r.meses_consumo_6m) || 0;
     const valor = num(r.valor);
@@ -475,6 +479,7 @@ async function analiticaInventario(P) {
       ventas: Math.round(ventas), unidades_vendidas: num(r.unidades_vendidas),
       compras: Math.round(compras), unidades_compradas: num(r.unidades_compradas),
       salida: salida === null ? null : Math.round(salida),
+      salida_unidades: Math.round(salidaUnidades * 100) / 100,
       // Las compras no son salida: la materia prima se mide con su consumo del kardex.
       cogs: esProducto ? Math.round(num(r.cogs)) : 0,
       consumo_mp: consumo === null ? null : Math.round(consumo),
