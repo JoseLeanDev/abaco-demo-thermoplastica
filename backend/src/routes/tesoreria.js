@@ -1271,6 +1271,12 @@ router.get('/cxp/proveedores', async (req, res) => {
       WITH s AS (
         SELECT proveedor_id, SUM(${MON.monto('x.saldo', 'x')}) AS saldo,
           COALESCE(SUM(${MON.monto('x.saldo', 'x')}) FILTER (WHERE fecha_vencimiento < CURRENT_DATE), 0) AS vencido,
+          -- Mismos tramos que el aging de /cxp (días desde la fecha de vencimiento)
+          COALESCE(SUM(${MON.monto('x.saldo', 'x')}) FILTER (WHERE fecha_vencimiento >= CURRENT_DATE), 0) AS por_vencer,
+          COALESCE(SUM(${MON.monto('x.saldo', 'x')}) FILTER (WHERE (CURRENT_DATE - fecha_vencimiento) BETWEEN 1  AND 30), 0) AS v_1_30,
+          COALESCE(SUM(${MON.monto('x.saldo', 'x')}) FILTER (WHERE (CURRENT_DATE - fecha_vencimiento) BETWEEN 31 AND 60), 0) AS v_31_60,
+          COALESCE(SUM(${MON.monto('x.saldo', 'x')}) FILTER (WHERE (CURRENT_DATE - fecha_vencimiento) BETWEEN 61 AND 90), 0) AS v_61_90,
+          COALESCE(SUM(${MON.monto('x.saldo', 'x')}) FILTER (WHERE (CURRENT_DATE - fecha_vencimiento) > 90), 0) AS v_90_mas,
           COUNT(*) AS documentos, COUNT(*) FILTER (WHERE fecha_vencimiento < CURRENT_DATE) AS documentos_vencidos,
           MAX(CURRENT_DATE - fecha_vencimiento) FILTER (WHERE fecha_vencimiento < CURRENT_DATE) AS atraso_max,
           -- Saldo en moneda extranjera (en su moneda) para marcarlo en la lista sin filtro
@@ -1303,7 +1309,8 @@ router.get('/cxp/proveedores', async (req, res) => {
         GROUP BY proveedor_id
       )
       SELECT p.proveedor_id, p.codigo_proveedor, ${NOMBRE_LIMPIO('p.nombre')} AS proveedor, p.rif,
-        s.saldo, s.vencido, s.documentos, s.documentos_vencidos, s.atraso_max,
+        s.saldo, s.vencido, s.por_vencer, s.v_1_30, s.v_31_60, s.v_61_90, s.v_90_mas,
+        s.documentos, s.documentos_vencidos, s.atraso_max,
         pago.pagadas, pago.dias_pago, pago.atraso_pago, pago.pct_a_tiempo,
         ficha.dias_credito_ficha, comp.compras, comp.compras_prev, comp.ultima_compra,
         s.saldo_usd, s.saldo_eu
@@ -1337,6 +1344,11 @@ router.get('/cxp/proveedores', async (req, res) => {
             saldo: num(r.saldo) || 0,
             pct_saldo: total > 0 ? redondo((Number(r.saldo) || 0) / total * 100) : 0,
             vencido: num(r.vencido) || 0,
+            por_vencer: num(r.por_vencer) || 0,
+            v_1_30: num(r.v_1_30) || 0,
+            v_31_60: num(r.v_31_60) || 0,
+            v_61_90: num(r.v_61_90) || 0,
+            v_90_mas: num(r.v_90_mas) || 0,
             documentos: parseInt(r.documentos) || 0,
             documentos_vencidos: parseInt(r.documentos_vencidos) || 0,
             atraso_max: r.atraso_max === null ? 0 : parseInt(r.atraso_max),

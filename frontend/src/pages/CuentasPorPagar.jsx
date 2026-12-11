@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from 'react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { endpoints } from '../services/cfoApi'
@@ -86,6 +86,16 @@ const FILTROS_PROV = [
   { id: 'compras',   label: 'Con compras en el período', f: r => r.compras > 0 },
 ]
 
+// Tramos de antigüedad: barras del aging y filtro de la tabla. En facturas filtra el
+// backend; en proveedores, los que tienen saldo en ese tramo (campo = mismo nombre).
+const BUCKETS = [
+  { key: 'por_vencer', label: 'Por vencer',         corto: 'Por vencer', color: 'bg-emerald-500' },
+  { key: 'v_1_30',     label: '1-30 días vencido',  corto: '1-30 días',  color: 'bg-amber-500' },
+  { key: 'v_31_60',    label: '31-60 días vencido', corto: '31-60 días', color: 'bg-orange-500' },
+  { key: 'v_61_90',    label: '61-90 días vencido', corto: '61-90 días', color: 'bg-rose-500' },
+  { key: 'v_90_mas',   label: '90+ días vencido',   corto: '90+ días',   color: 'bg-red-600' },
+]
+
 // Columnas del Excel
 const COLUMNAS_CXP_PROVEEDORES = [
   { label: 'Código', get: r => r.codigo_proveedor },
@@ -162,7 +172,8 @@ export default function CuentasPorPagar() {
     { keepPreviousData: true, enabled: vista === 'proveedores' }
   )
   const todosProv = provData?.data?.filas || []
-  const proveedores = todosProv.filter(FILTROS_PROV.find(f => f.id === filtroProv).f)
+  const tramo = BUCKETS.find(b => b.key === bucket) || null
+  const proveedores = todosProv.filter(FILTROS_PROV.find(f => f.id === filtroProv).f).filter(r => !tramo || r[tramo.key] > 0)
 
   const resumen       = cxpData?.data || {}
   const distribucion  = resumen.distribucion_aging || {}
@@ -324,19 +335,31 @@ export default function CuentasPorPagar() {
           <Leyenda k="aging_cxp" />
           {moneda && <span className="text-xs text-[var(--text-muted)] ml-1">· solo facturas en {NOMBRE_MONEDA[moneda]}{moneda !== 'Q' ? `, montos en ${moneda === 'EU' ? '€' : moneda}` : ''}</span>}
         </div>
-        <div className="p-5 pt-0 space-y-4">
-          {[
-            { key: 'por_vencer', label: 'Por vencer',            color: 'bg-emerald-500' },
-            { key: 'v_1_30',     label: '1-30 días vencido',     color: 'bg-amber-500' },
-            { key: 'v_31_60',    label: '31-60 días vencido',    color: 'bg-orange-500' },
-            { key: 'v_61_90',    label: '61-90 días vencido',    color: 'bg-rose-500' },
-            { key: 'v_90_mas',   label: '90+ días vencido',      color: 'bg-red-600' }
-          ].map(r => {
+        <div className="p-5 pt-0 space-y-1">
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)] pb-1">
+            <span>Clic en un tramo para filtrar la tabla de abajo</span>
+            {bucket !== 'todos' && (
+              <button onClick={() => setBucket('todos')} className="text-[var(--accent-blue)] hover:underline">Quitar filtro</button>
+            )}
+          </div>
+          {BUCKETS.map(r => {
             const val = distribucion[r.key]
+            const activo = bucket === r.key
+            const atenuado = bucket !== 'todos' && !activo
             return (
-              <div key={r.key} className="space-y-2">
+              <button
+                key={r.key}
+                type="button"
+                onClick={() => {
+                  setBucket(activo ? 'todos' : r.key)
+                  // La tabla queda debajo de Top proveedores y Próximos pagos: bajar hasta ella
+                  if (!activo) tablaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }}
+                aria-pressed={activo}
+                className={`w-full text-left space-y-2 rounded-lg px-3 py-2 -mx-3 transition-colors ${activo ? 'bg-[var(--bg-secondary)] ring-1 ring-[var(--border-default)]' : 'hover:bg-[var(--bg-secondary)]'} ${atenuado ? 'opacity-50' : ''}`}
+              >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-[var(--text-secondary)]">{r.label}</span>
+                  <span className={`text-sm ${activo ? 'font-semibold text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}>{r.label}</span>
                   <span className="text-sm font-semibold tabular-nums">
                     {f(val?.monto)} ({val?.porcentaje || 0}%)
                   </span>
@@ -347,7 +370,7 @@ export default function CuentasPorPagar() {
                     style={{ width: `${val?.porcentaje || 0}%` }}
                   />
                 </div>
-              </div>
+              </button>
             )
           })}
         </div>
@@ -469,7 +492,7 @@ export default function CuentasPorPagar() {
       </div>
 
       {/* Filtros */}
-      <div ref={tablaRef} className="flex flex-col sm:flex-row gap-4 scroll-mt-4">
+      <div ref={tablaRef} className="flex flex-col sm:flex-row sm:flex-wrap gap-4 scroll-mt-4">
         <div className="flex rounded-lg border border-[var(--border-default)] overflow-hidden shrink-0 self-start sm:self-auto">
           {[{ id: 'proveedores', label: 'Por proveedor' }, { id: 'documentos', label: 'Por factura' }].map(v => (
             <button
@@ -479,7 +502,7 @@ export default function CuentasPorPagar() {
             >{v.label}</button>
           ))}
         </div>
-        <div className="relative flex-1">
+        <div className="relative flex-1 sm:min-w-[260px]">
           <MagnifyingGlassIcon className="w-5 h-5 text-[var(--text-muted)] absolute left-4 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -498,18 +521,14 @@ export default function CuentasPorPagar() {
             <option key={f.id} value={f.id}>{f.label} ({todosProv.filter(f.f).length})</option>
           ))}
         </select>}
-        {vista === 'documentos' && <select
+        <select
           value={bucket}
           onChange={(e) => setBucket(e.target.value)}
           className="input sm:w-auto sm:min-w-[200px] shrink-0"
         >
-          <option value="todos">Todos los buckets</option>
-          <option value="por_vencer">Por vencer</option>
-          <option value="v_1_30">1-30 días vencido</option>
-          <option value="v_31_60">31-60 días vencido</option>
-          <option value="v_61_90">61-90 días vencido</option>
-          <option value="v_90_mas">90+ días vencido</option>
-        </select>}
+          <option value="todos">Toda antigüedad</option>
+          {BUCKETS.map(b => <option key={b.key} value={b.key}>{b.label}</option>)}
+        </select>
       </div>
 
       {vista === 'proveedores' && (
@@ -519,6 +538,7 @@ export default function CuentasPorPagar() {
           actualizando={fetchingProv && !loadingProv}
           onClick={irAProveedor}
           moneda={provData?.data?.moneda || null}
+          tramo={tramo}
         />
       )}
 
@@ -671,10 +691,13 @@ export default function CuentasPorPagar() {
 }
 
 // Todos los proveedores con su resumen (mismas cifras que la ficha); cada fila abre la ficha
-function TablaProveedores({ filas, cargando, actualizando, onClick, moneda }) {
+function TablaProveedores({ filas, cargando, actualizando, onClick, moneda, tramo }) {
   const fmt = (n) => fmtMon(n, moneda)
   const fmtC = (n) => fmtMonM(n, moneda)
   const [orden, setOrden] = useState({ k: 'saldo', dir: -1 })
+  // Al elegir un tramo se muestra su columna y se ordena por ella; al quitarlo, por saldo
+  const colTramo = tramo || null
+  useEffect(() => { setOrden({ k: tramo ? tramo.key : 'saldo', dir: -1 }) }, [tramo?.key])
   // Los vacíos (sin pagos o sin compras) siempre al final
   const ordenadas = [...filas].sort((a, b) => {
     const x = a[orden.k], y = b[orden.k]
@@ -703,7 +726,10 @@ function TablaProveedores({ filas, cargando, actualizando, onClick, moneda }) {
           </span>
           <Leyenda k="cxp_por_proveedor" />
         </div>
-        <span className="text-sm font-semibold">Le debemos: {fmt(total)}</span>
+        <span className="text-sm font-semibold tabular-nums">
+          Le debemos: {fmt(total)}
+          {colTramo && <span className={colTramo.key === 'por_vencer' ? 'text-[var(--success)]' : 'text-[var(--danger)]'}> · {colTramo.corto}: {fmt(filas.reduce((t, r) => t + (r[colTramo.key] || 0), 0))}</span>}
+        </span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full">
@@ -712,6 +738,7 @@ function TablaProveedores({ filas, cargando, actualizando, onClick, moneda }) {
               <Th k="proveedor" align="left">Proveedor</Th>
               <Th k="saldo" leyenda="saldo_proveedor">Le debemos</Th>
               <Th k="vencido" leyenda="dias_vencido">Vencido</Th>
+              {colTramo && <Th k={colTramo.key}>{colTramo.corto}</Th>}
               <Th k="atraso_max">Atraso máx.</Th>
               <Th k="dias_credito" leyenda="dias_credito">Crédito</Th>
               <Th k="dias_pago" leyenda="dias_pago_proveedor">Le pagamos en</Th>
@@ -723,10 +750,10 @@ function TablaProveedores({ filas, cargando, actualizando, onClick, moneda }) {
           </thead>
           <tbody className="divide-y divide-[var(--border-default)]">
             {cargando && filas.length === 0 && (
-              <tr><td colSpan={10} className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">Cargando proveedores…</td></tr>
+              <tr><td colSpan={colTramo ? 11 : 10} className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">Cargando proveedores…</td></tr>
             )}
             {!cargando && filas.length === 0 && (
-              <tr><td colSpan={10} className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">No hay proveedores que coincidan.</td></tr>
+              <tr><td colSpan={colTramo ? 11 : 10} className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">No hay proveedores que coincidan.</td></tr>
             )}
             {ordenadas.map(r => {
               const lento = r.dias_pago !== null && r.dias_credito !== null && r.dias_pago > r.dias_credito + 5
@@ -751,6 +778,7 @@ function TablaProveedores({ filas, cargando, actualizando, onClick, moneda }) {
                     {r.vencido > 0 ? fmt(r.vencido) : '—'}
                     {r.documentos_vencidos > 0 && <p className="text-xs font-normal">{r.documentos_vencidos} factura{r.documentos_vencidos === 1 ? '' : 's'}</p>}
                   </td>
+                  {colTramo && <td className={`px-4 py-3 text-right tabular-nums text-sm font-bold bg-[var(--bg-secondary)] ${colTramo.key === 'por_vencer' ? 'text-[var(--success)]' : 'text-[var(--danger)]'}`}>{fmt(r[colTramo.key])}</td>}
                   <td className={`px-4 py-3 text-right tabular-nums text-sm ${r.atraso_max > 60 ? 'text-[var(--danger)] font-semibold' : r.atraso_max > 0 ? 'text-[var(--warning)]' : 'text-[var(--text-muted)]'}`}>
                     {r.atraso_max > 0 ? `${r.atraso_max} d` : '—'}
                   </td>
