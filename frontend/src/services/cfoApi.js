@@ -44,6 +44,7 @@ export const endpoints = {
     cxcDetalle: (params = {}) => cfoApi.get('/tesoreria/cxc/detalle', { params }),
     cxcClientes: (params = {}) => cfoApi.get('/tesoreria/cxc/clientes', { params }),
     cxcCliente: (id, params = {}) => cfoApi.get(`/tesoreria/cxc/cliente/${id}`, { params }),
+    cxcFactura: (id, doc) => cfoApi.get(`/tesoreria/cxc/cliente/${id}/factura/${encodeURIComponent(doc)}`),
     cxp: (params = {}) => cfoApi.get('/tesoreria/cxp', { params }),
     cxpDetalle: (params = {}) => cfoApi.get('/tesoreria/cxp/detalle', { params }),
     cxpProveedores: (params = {}) => cfoApi.get('/tesoreria/cxp/proveedores', { params }),

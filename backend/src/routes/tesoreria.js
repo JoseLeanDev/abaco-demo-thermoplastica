@@ -598,6 +598,47 @@ router.get('/cxc/clientes', async (req, res) => {
   }
 });
 
+// Detalle de una factura del cliente: qué se vendió, desde las líneas de venta
+router.get('/cxc/cliente/:id/factura/:doc', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const doc = String(req.params.doc || '').trim();
+    if (!Number.isInteger(id) || !/^\d{1,18}$/.test(doc)) return res.status(400).json({ status: 'error', message: 'Factura inválida' });
+    const rows = await db.allAsync(`
+      SELECT a.codigo_articulo AS codigo, a.descripcion AS articulo, a.marca AS categoria,
+        f.unidades, f.total_sin_iva AS total, f.total_con_iva,
+        f.total_sin_iva / NULLIF(f.unidades, 0) AS precio,
+        ${fecha('f.fecha_emision')} AS fecha, f.tipo_doc, f.fel, v.nombre AS vendedor, s.nombre AS sucursal
+      FROM thermoplastica.v_ventas_costeadas f
+      JOIN thermoplastica.dim_articulo a ON a.articulo_id = f.articulo_id
+      LEFT JOIN thermoplastica.dim_vendedor v ON v.vendedor_id = f.vendedor_id
+      LEFT JOIN thermoplastica.dim_sucursal s ON s.sucursal_id = f.sucursal_id
+      WHERE f.cliente_id = $1 AND f.fact_num = $2::bigint
+      ORDER BY f.total_sin_iva DESC NULLS LAST`, [id, doc]);
+    const t = (k) => rows.reduce((s, r) => s + (num(r[k]) || 0), 0);
+    const r0 = rows[0] || {};
+    res.json({
+      status: 'success',
+      data: {
+        documento: doc,
+        fecha: r0.fecha || null,
+        fel: rows.find(r => r.fel)?.fel || null,
+        vendedor: r0.vendedor || null,
+        sucursal: r0.sucursal || null,
+        total_sin_iva: t('total'),
+        total_con_iva: t('total_con_iva'),
+        lineas: rows.map(r => ({
+          codigo: r.codigo, articulo: r.articulo, categoria: r.categoria,
+          unidades: num(r.unidades), precio: num(r.precio), total: num(r.total),
+        })),
+      },
+    });
+  } catch (error) {
+    console.error('Error en detalle de factura CxC:', error);
+    res.status(500).json({ status: 'error', message: error.message });
+  }
+});
+
 router.get('/cxc/cliente/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id);

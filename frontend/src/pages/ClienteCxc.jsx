@@ -238,6 +238,74 @@ function Seccion({ titulo, leyenda, extra, children, sinPadding }) {
 const th = 'px-3 py-2.5 text-xs font-semibold text-[var(--text-muted)] uppercase whitespace-nowrap'
 const td = 'px-3 py-2 text-sm whitespace-nowrap'
 
+// Tabla de productos de una factura (líneas de venta, sin IVA)
+function LineasFactura({ lineas }) {
+  if (!lineas.length) {
+    return <p className="text-xs text-[var(--text-muted)] py-2">No hay líneas de venta para este documento (puede ser una nota de débito u otro cargo que no es venta de producto).</p>
+  }
+  return (
+    <table className="w-full text-xs">
+      <thead>
+        <tr className="text-[var(--text-muted)]">
+          <th className="text-left font-semibold py-1.5">Producto</th>
+          <th className="text-left font-semibold py-1.5 pl-4">Categoría</th>
+          <th className="text-right font-semibold py-1.5 pl-4 whitespace-nowrap">Unidades</th>
+          <th className="text-right font-semibold py-1.5 pl-4 whitespace-nowrap">Precio unit.</th>
+          <th className="text-right font-semibold py-1.5 pl-4 whitespace-nowrap">Total sin IVA</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lineas.map((l, i) => (
+          <tr key={i} className="border-t border-[var(--border-default)]">
+            <td className="py-1.5 pr-3">{l.articulo} <span className="text-[var(--text-muted)]">({l.codigo})</span></td>
+            <td className="py-1.5 pl-4 whitespace-nowrap text-[var(--text-secondary)]">{l.categoria || '—'}</td>
+            <td className="py-1.5 pl-4 text-right tabular-nums whitespace-nowrap">{(l.unidades ?? 0).toLocaleString('es-GT')}</td>
+            <td className="py-1.5 pl-4 text-right tabular-nums whitespace-nowrap">{l.precio !== null ? fmtQ2(l.precio) : '—'}</td>
+            <td className="py-1.5 pl-4 text-right tabular-nums whitespace-nowrap font-medium">{fmtQ2(l.total)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+// Fila desplegada con el detalle de una factura, que se pide al abrirla
+function FilaDetalleFactura({ documento, moneda, colSpan }) {
+  const { id } = useParams()
+  const { data, isLoading, isError } = useQuery(
+    ['cxc-factura', id, documento],
+    () => endpoints.tesoreria.cxcFactura(id, documento),
+    { staleTime: 10 * 60 * 1000 }
+  )
+  const f = data?.data
+  return (
+    <tr className="bg-[var(--bg-secondary)]">
+      <td colSpan={colSpan} className="px-4 pb-3 pt-1">
+        <div className="sticky left-4 max-w-[720px] whitespace-normal">
+        {isLoading && <p className="text-xs text-[var(--text-muted)] py-2">Cargando detalle…</p>}
+        {isError && <p className="text-xs text-[var(--danger)] py-2">No se pudo cargar el detalle de la factura.</p>}
+        {f && (
+          <>
+            <LineasFactura lineas={f.lineas} />
+            {f.lineas.length > 0 && (
+              <p className="text-xs text-[var(--text-muted)] mt-2">
+                Total sin IVA {fmtQ2(f.total_sin_iva)} · con IVA {fmtQ2(f.total_con_iva)}
+                {f.fel && ` · FEL ${f.fel}`}{f.sucursal && ` · ${f.sucursal}`}
+                {moneda === 'US$' && ' · factura en dólares: las líneas se muestran en quetzales, convertidas con la tasa de la factura'}
+              </p>
+            )}
+          </>
+        )}
+        </div>
+      </td>
+    </tr>
+  )
+}
+
+const Chevron = ({ abierto }) => (abierto
+  ? <ChevronDownIcon className="w-3.5 h-3.5 text-[var(--text-muted)] inline -mt-0.5 mr-1" />
+  : <ChevronRightIcon className="w-3.5 h-3.5 text-[var(--text-muted)] inline -mt-0.5 mr-1" />)
+
 // Situación de un documento abierto según sus días desde el vencimiento
 function Situacion({ dias }) {
   if (dias > 0) {
@@ -267,6 +335,8 @@ const TRAMOS = [
 
 function TabEstadoCuenta({ d }) {
   const [verPagadas, setVerPagadas] = useState(false)
+  const [abierto, setAbierto] = useState(null)
+  const alternar = (k) => setAbierto(a => (a === k ? null : k))
   const { saldo, estado_cuenta: docs, pagadas } = d
   const totalValor = docs.reduce((t, x) => t + (x.valor || 0), 0)
   const totalAbonado = docs.reduce((t, x) => t + (x.abonado || 0), 0)
@@ -313,7 +383,7 @@ function TabEstadoCuenta({ d }) {
         )}
       </Seccion>
 
-      <Seccion titulo={`Documentos abiertos (${docs.length})`} leyenda="estado_cuenta" sinPadding>
+      <Seccion titulo={`Documentos abiertos (${docs.length})`} leyenda="estado_cuenta" sinPadding extra={docs.length > 0 && <span className="text-xs text-[var(--text-muted)]">Clic en un documento para ver qué se vendió</span>}>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-[var(--bg-secondary)] border-y border-[var(--border-default)]">
@@ -333,9 +403,13 @@ function TabEstadoCuenta({ d }) {
               {docs.length === 0 && (
                 <tr><td colSpan={9} className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">Sin documentos abiertos.</td></tr>
               )}
-              {docs.map(x => (
-                <tr key={`${x.tipo_documento}-${x.documento}`} className="hover:bg-[var(--bg-secondary)]">
+              {docs.map(x => {
+                const k = `a-${x.tipo_documento}-${x.documento}`
+                return (
+                <Fragment key={k}>
+                <tr className="hover:bg-[var(--bg-secondary)] cursor-pointer" onClick={() => alternar(k)}>
                   <td className={`${td} font-medium whitespace-nowrap`}>
+                    <Chevron abierto={abierto === k} />
                     {x.tipo_documento} {x.documento}
                     {x.moneda === 'US$' && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--info-bg)] text-[var(--info)] align-middle">US$</span>}
                   </td>
@@ -351,7 +425,10 @@ function TabEstadoCuenta({ d }) {
                   <td className={`${td} tabular-nums text-[var(--text-secondary)]`}>{fmtF(x.ultimo_abono)}</td>
                   <td className={`${td} text-[var(--text-secondary)]`}>{x.vendedor || '—'}</td>
                 </tr>
-              ))}
+                {abierto === k && <FilaDetalleFactura documento={x.documento} moneda={x.moneda} colSpan={9} />}
+                </Fragment>
+                )
+              })}
             </tbody>
             {docs.length > 0 && (
               <tfoot className="border-t-2 border-[var(--border-default)] bg-[var(--bg-secondary)]">
@@ -422,9 +499,12 @@ function TabEstadoCuenta({ d }) {
                 {pagadas.length === 0 && (
                   <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-[var(--text-muted)]">Sin facturas pagadas en el historial.</td></tr>
                 )}
-                {pagadas.map(x => (
-                  <tr key={x.documento} className="hover:bg-[var(--bg-secondary)]">
-                    <td className={`${td} font-medium`}>{x.documento}</td>
+                {pagadas.map(x => {
+                  const k = `p-${x.documento}`
+                  return (
+                  <Fragment key={k}>
+                  <tr className="hover:bg-[var(--bg-secondary)] cursor-pointer" onClick={() => alternar(k)}>
+                    <td className={`${td} font-medium`}><Chevron abierto={abierto === k} />{x.documento}</td>
                     <td className={`${td} tabular-nums text-[var(--text-secondary)]`}>{fmtF(x.fecha_emision)}</td>
                     <td className={`${td} tabular-nums text-[var(--text-secondary)]`}>{fmtF(x.fecha_vencimiento)}</td>
                     <td className={`${td} tabular-nums text-[var(--text-secondary)]`}>{fmtF(x.fecha_cobro)}</td>
@@ -437,7 +517,10 @@ function TabEstadoCuenta({ d }) {
                     <td className={`${td} text-right tabular-nums`}>{x.dias_pago} d</td>
                     <td className={`${td} text-right tabular-nums`}><Atraso dias={x.atraso} /></td>
                   </tr>
-                ))}
+                  {abierto === k && <FilaDetalleFactura documento={x.documento} moneda={x.moneda} colSpan={7} />}
+                  </Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -738,28 +821,7 @@ function TabCompras({ d }) {
                     <tr className="bg-[var(--bg-secondary)]">
                       <td />
                       <td colSpan={6} className="px-3 pb-3">
-                        <table className="w-full text-xs">
-                          <thead>
-                            <tr className="text-[var(--text-muted)]">
-                              <th className="text-left font-semibold py-1.5">Producto</th>
-                              <th className="text-left font-semibold py-1.5">Categoría</th>
-                              <th className="text-right font-semibold py-1.5">Unidades</th>
-                              <th className="text-right font-semibold py-1.5">Precio unit.</th>
-                              <th className="text-right font-semibold py-1.5">Total sin IVA</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {f.lineas.map((l, i) => (
-                              <tr key={i} className="border-t border-[var(--border-default)]">
-                                <td className="py-1.5 pr-3">{l.articulo} <span className="text-[var(--text-muted)]">({l.codigo})</span></td>
-                                <td className="py-1.5 pr-3 text-[var(--text-secondary)]">{l.categoria || '—'}</td>
-                                <td className="py-1.5 text-right tabular-nums">{(l.unidades ?? 0).toLocaleString('es-GT')}</td>
-                                <td className="py-1.5 text-right tabular-nums">{l.precio !== null ? fmtQ2(l.precio) : '—'}</td>
-                                <td className="py-1.5 text-right tabular-nums font-medium">{fmtQ2(l.total)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                        <LineasFactura lineas={f.lineas} />
                         <p className="text-xs text-[var(--text-muted)] mt-2">
                           Total con IVA {fmtQ2(f.total_con_iva)}{f.vendedor && ` · Vendedor: ${f.vendedor}`}
                           {f.fecha_vencimiento && ` · Vence ${fmtF(f.fecha_vencimiento)}`}
