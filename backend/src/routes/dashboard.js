@@ -23,7 +23,7 @@ const KPIS_POR_MODULO = {
   analisis:   ['ebitda_estimado', 'ebitda_pct', 'posicion_neta_wc', 'cobertura_cxc_cxp', 'dso', 'dpo', 'dio', 'ccc'],
 };
 const BLOQUES_POR_MODULO = {
-  ventas:   ['ventas_mensuales', 'top_lineas'],
+  ventas:   ['ventas_mensuales', 'top_lineas', 'top_categorias'],
   compras:  ['concentracion_compras'],
   cxc:      ['cxc_aging', 'top_clientes', 'cxc_criticas'],
   cxp:      ['cxp_aging', 'top_proveedores_cxp'],
@@ -259,15 +259,15 @@ router.get('/', async (req, res) => {
     `);
 
     // ==============================================================
-    // 8) Top líneas de producto por ventas del período (para inventario/mix)
+    // 8) Mix de ventas del período por línea (subcategoría) y por categoría (marca del ERP)
     // ==============================================================
-    const topLineas = await db.allAsync(`
+    const topPor = (campo, sinValor, limite) => db.allAsync(`
       WITH tot AS (
         SELECT COALESCE(SUM(f.total_sin_iva), 0) AS total
         FROM thermoplastica.v_ventas_costeadas f
         WHERE f.fecha_emision BETWEEN ${P.D} AND ${P.H} AND f.tipo_doc = 'FACT'
       )
-      SELECT COALESCE(a.linea, 'Sin línea') AS linea,
+      SELECT COALESCE(a.${campo}, '${sinValor}') AS linea,
              COALESCE(SUM(f.total_sin_iva), 0)  AS ventas,
              ${M.margen('f')}   AS margen,
              CASE WHEN SUM(f.total_sin_iva) > 0
@@ -280,8 +280,12 @@ router.get('/', async (req, res) => {
         AND a.codigo_articulo NOT IN ('GENARTICULO','GENARTICULOEXENTO','GENSERV','GENSERVICIO')
       GROUP BY 1
       ORDER BY ventas DESC
-      LIMIT 6
+      LIMIT ${limite}
     `);
+    const [topLineas, topCategorias] = await Promise.all([
+      topPor('linea', 'Sin línea', 6),
+      topPor('marca', 'Sin categoría', 8),
+    ]);
 
     // ==============================================================
     // 9) CxC críticas y top cliente/vendedor
@@ -629,6 +633,13 @@ router.get('/', async (req, res) => {
           porcentaje: parseFloat(c.porcentaje) || 0,
         })),
         top_lineas: topLineas.map(l => ({
+          linea: l.linea,
+          ventas: parseFloat(l.ventas) || 0,
+          margen: parseFloat(l.margen) || 0,
+          margen_pct: parseFloat(l.margen_pct) || 0,
+          porcentaje: parseFloat(l.porcentaje) || 0,
+        })),
+        top_categorias: topCategorias.map(l => ({
           linea: l.linea,
           ventas: parseFloat(l.ventas) || 0,
           margen: parseFloat(l.margen) || 0,

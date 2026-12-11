@@ -389,6 +389,14 @@ export const LEYENDAS = {
     titulo: 'Mix de líneas',
     texto: <>Las 6 subcategorías (líneas) con más ventas del período, con su margen %. No incluye artículos genéricos del ERP (GENARTICULO, GENSERV…).</>,
   },
+  mix_categorias: {
+    titulo: 'Mix de categorías',
+    texto: <>Las 8 categorías (campo marca del ERP: Laminados, Liners, Soplado…) con más ventas del período, con su margen %. No incluye artículos genéricos del ERP (GENARTICULO, GENSERV…).</>,
+  },
+  mix_categorias_sin_margen: {
+    titulo: 'Mix de categorías',
+    texto: <>Las 8 categorías (campo marca del ERP: Laminados, Liners, Soplado…) con más ventas del período. No incluye artículos genéricos del ERP (GENARTICULO, GENSERV…).</>,
+  },
   mix_lineas_sin_margen: {
     titulo: 'Mix de líneas',
     texto: <>Las 6 subcategorías (líneas) con más ventas del período. No incluye artículos genéricos del ERP (GENARTICULO, GENSERV…).</>,

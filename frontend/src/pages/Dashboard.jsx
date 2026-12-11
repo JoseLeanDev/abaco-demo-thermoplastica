@@ -91,10 +91,12 @@ export default function Dashboard() {
   const serie = d.ventas_mensuales || []
   const cxcAg = d.cxc_aging || {}
   const cxpAg = d.cxp_aging || {}
-  const lineas = d.top_lineas || []
   // Gerente de línea: sus líneas asignadas (el backend ya recorta las ventas a esas líneas)
   const esGerenteLinea = [user?.rol, ...(user?.roles_adicionales || [])].includes('gerente_linea')
   const misLineas = user?.alcance?.lineas || []
+  // Quien ve la empresa completa ve el mix por categoría; quien está recortado a sus líneas, por línea
+  const mixPorLinea = misLineas.length > 0
+  const mix = (mixPorLinea ? d.top_lineas : d.top_categorias) || []
   // Última carga completa desde el ERP (la misma hora del topbar), no la hora de la consulta
   const ultima = ultimaCarga?.data?.ultima
   const actualizado = ultima
@@ -200,7 +202,7 @@ export default function Dashboard() {
       {/* ============ 7. CONCENTRACIÓN + MIX DE PRODUCTO ============ */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         {puede('ventas') && <div className="lg:col-span-3">
-          <MixLineasCard lineas={lineas} sinMargen={sinMargen} />
+          <MixLineasCard lineas={mix} porLinea={mixPorLinea} sinMargen={sinMargen} />
         </div>}
         <div className="lg:col-span-2 space-y-4">
           {puede('cxc') && <ConcentracionCard
@@ -878,15 +880,16 @@ function MiniKpiCard({ titulo, leyenda, deltaLeyenda, icon: Icon, color, valor, 
 // ============================================================
 // 7a. MIX DE LÍNEAS (bar + margen overlay)
 // ============================================================
-function MixLineasCard({ lineas, sinMargen }) {
+function MixLineasCard({ lineas, porLinea, sinMargen }) {
   if (!lineas || lineas.length === 0) return null
+  const leyenda = `${porLinea ? 'mix_lineas' : 'mix_categorias'}${sinMargen ? '_sin_margen' : ''}`
   return (
     <div className="card h-full">
       <div className="section-header">
         <div className="flex items-center gap-2">
           <CubeIcon className="w-5 h-5 text-indigo-500" />
-          <h2 className="font-semibold">Mix de líneas · ventas{sinMargen ? '' : ' y margen'} del período</h2>
-          <Leyenda k={sinMargen ? 'mix_lineas_sin_margen' : 'mix_lineas'} />
+          <h2 className="font-semibold">Mix de {porLinea ? 'líneas' : 'categorías'} · ventas{sinMargen ? '' : ' y margen'} del período</h2>
+          <Leyenda k={leyenda} />
         </div>
         <Link to="/ventas" className="text-xs text-[var(--accent-blue)] flex items-center gap-1 hover:underline">
           Ver ventas <ArrowRightIcon className="w-3 h-3" />
