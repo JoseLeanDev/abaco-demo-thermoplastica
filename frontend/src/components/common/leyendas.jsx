@@ -732,6 +732,16 @@ export const LEYENDAS = {
       <Nota>Si un artículo no tiene Tipo Uso, se deduce: producto si se ha vendido, materia prima si solo se ha comprado, sin trazabilidad si no tiene compras ni ventas.</Nota>
     </>,
   },
+  inv_movimiento: {
+    titulo: 'Movimiento mensual',
+    texto: <>
+      Kardex del ERP, mes a mes, en quetzales a costo o en unidades del artículo. <strong>Compras</strong>: entradas por compra menos devoluciones a proveedor.
+      <strong> Producción</strong>: lo que entró por órdenes de transformación (ajuste de salida y de entrada en el mismo documento) o generación de compuesto.
+      <strong> Ventas</strong>: facturas y notas de entrega menos devoluciones de clientes. <strong>Consumo en producción</strong>: materia prima que salió en esas mismas órdenes.
+      <strong> Ajustes</strong>: ajustes de un solo sentido (conteo, merma). Los traslados entre bodegas no cambian el total. Solo artículos de inventario: servicios, fletes y artículos de gasto no entran.
+      <Nota>Saldo al cierre = existencia de hoy (foto del ERP) menos lo que se movió después de ese mes; el saldo inicial es el cierre del mes anterior. En quetzales es aproximado: los cambios de costo promedio no pasan por el kardex.</Nota>
+    </>,
+  },
   inv_salida: {
     titulo: 'Salida mensual del período',
     texto: <>En quetzales a costo y, debajo, en unidades del artículo. Producto terminado: costo de ventas y unidades facturadas. Materia prima y consumo: consumo en producción más venta, según el kardex del ERP (valor y cantidad de las mismas salidas). Las compras no cuentan como salida. Salida mensual = salida del período ÷ días del período × 30.</>,

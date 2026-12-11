@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import {
   ArrowDownTrayIcon,
   ArrowLeftIcon,
+  ArrowsRightLeftIcon,
   BoltIcon,
   BuildingOfficeIcon,
   ChartBarIcon,
@@ -26,6 +27,7 @@ import TabAbc from '../components/inventario/TabAbc'
 import TabAccion from '../components/inventario/TabAccion'
 import TabProveedores from '../components/inventario/TabProveedores'
 import TabDetalle, { COLUMNAS_DETALLE } from '../components/inventario/TabDetalle'
+import TabMovimiento from '../components/inventario/TabMovimiento'
 import { dec2 } from '../components/analisis/formato'
 
 const PESTANAS = [
@@ -33,6 +35,7 @@ const PESTANAS = [
   { id: 'abc',         label: 'Análisis ABC',      icon: Squares2X2Icon },
   { id: 'accion',      label: 'Exceso y quiebres', icon: BoltIcon },
   { id: 'proveedores', label: 'Proveedores',       icon: BuildingOfficeIcon },
+  { id: 'movimiento',  label: 'Movimiento mensual', icon: ArrowsRightLeftIcon },
   { id: 'detalle',     label: 'Detalle',           icon: ListBulletIcon },
 ]
 
@@ -71,7 +74,7 @@ export default function Inventario() {
   const irDetalle = (v) => { setVista({ rapido: 'todos', tramo: '', ...v }); setTab('detalle') }
   const exportar = () => exportarExcel(`inventario_${d?.fecha_corte || 'hoy'}.xlsx`, COLUMNAS_DETALLE(dias, objetivo), filas.filter(f => !f.solo_costo))
 
-  const ctx = { filas, todas, tot, dias, objetivo, setObjetivo, producto, setProducto, setClase, setAbc, setProveedor, irDetalle, vista, setVista, setTab, periodo: d?.periodo }
+  const ctx = { filas, todas, tot, dias, objetivo, setObjetivo, producto, setProducto, setClase, setAbc, setProveedor, irDetalle, vista, setVista, setTab, periodo: d?.periodo, rango: periodo }
 
   if (soloExistencias) {
     return (
@@ -263,6 +266,7 @@ export default function Inventario() {
           {tab === 'abc'         && <TabAbc {...ctx} />}
           {tab === 'accion'      && <TabAccion {...ctx} />}
           {tab === 'proveedores' && <TabProveedores {...ctx} />}
+          {tab === 'movimiento'  && <TabMovimiento {...ctx} />}
           {tab === 'detalle'     && <TabDetalle {...ctx} />}
         </>
       )}

@@ -73,6 +73,7 @@ export const endpoints = {
     resumen: (params = {}) => cfoApi.get('/inventario', { params }),
     detalle: (params = {}) => cfoApi.get('/inventario/detalle', { params }),
     analitica: (params = {}) => cfoApi.get('/inventario/analitica', { params }),
+    movimientoMensual: (params = {}) => cfoApi.get('/inventario/movimiento-mensual', { params }),
   },
   ventas: {
     resumen: (params = {}) => cfoApi.get('/ventas', { params }),

@@ -550,5 +550,109 @@ router.get('/analitica', async (req, res) => {
   }
 });
 
+// =========================================================================
+// GET /api/inventario/movimiento-mensual?desde=&hasta=
+// Movimiento de cada artículo mes a mes según el kardex del ERP (fact_kardex_movimiento, desde 2023),
+// en unidades y en quetzales a costo. Conceptos:
+//   compra     COMP (+ NREC) menos devoluciones a proveedor (DPRO)
+//   produccion entrada neta de órdenes de transformación (AJUS+AJUE del mismo documento) y GCOM/RGEN:
+//              neto por artículo dentro de cada documento; si el neto es entrada, se produjo
+//   venta      FACT, NENT menos devoluciones de clientes (DCLI); positiva = salió
+//   consumo    salida neta en esas mismas órdenes (materia prima que entró a producción)
+//   ajuste     ajuste de un solo sentido (conteo, merma), con signo: positivo = entró
+//   neto       todo lo anterior + lo demás (traslados se cancelan por artículo)
+// Saldo al cierre de cada mes = existencia de hoy (foto del ERP) − movimientos posteriores; lo arma
+// el navegador con `post` (movimiento neto después del último mes del período).
+// El recorte por alcance lo hace alcance.js sobre fact_kardex_movimiento.
+// =========================================================================
+const cacheMovimiento = new Map();
+router.get('/movimiento-mensual', async (req, res) => {
+  try {
+    const P = parsePeriodo(req);
+    const key = `${P.desde}|${P.hasta}${claveAlcance()}`;
+    const hit = cacheMovimiento.get(key);
+    if (hit && Date.now() - hit.t < 5 * 60 * 1000) return res.json(hit.body);
+
+    const FIN = `(DATE_TRUNC('month', ${P.H}) + INTERVAL '1 month')::date`; // primer día después del último mes
+    const [rows, post] = await Promise.all([
+      db.allAsync(`
+        WITH doc_prod AS (
+          SELECT numero FROM thermoplastica.fact_kardex_movimiento
+          WHERE tipo IN ('AJUS', 'AJUE') GROUP BY numero HAVING COUNT(DISTINCT tipo) = 2
+        ), m AS (
+          SELECT m.codigo_articulo, m.fecha, m.numero, m.cantidad, m.valor,
+                 CASE WHEN m.tipo IN ('RGEN', 'GCOM') THEN 'GEN' ELSE 'AJU' END AS familia,
+                 CASE
+                   WHEN m.tipo IN ('COMP', 'NREC', 'DPRO') THEN 'compra'
+                   WHEN m.tipo IN ('FACT', 'NENT', 'DCLI') THEN 'venta'
+                   WHEN m.tipo IN ('RGEN', 'GCOM') OR (m.tipo IN ('AJUS', 'AJUE') AND d.numero IS NOT NULL) THEN 'produccion'
+                   WHEN m.tipo IN ('AJUS', 'AJUE') THEN 'ajuste'
+                   ELSE 'otro'
+                 END AS grupo
+          FROM thermoplastica.fact_kardex_movimiento m
+          LEFT JOIN doc_prod d ON d.numero = m.numero AND m.tipo IN ('AJUS', 'AJUE')
+          WHERE m.fecha >= DATE_TRUNC('month', ${P.D})::date AND m.fecha < ${FIN} AND m.fecha <= CURRENT_DATE
+        ), prod AS (
+          -- Orden de producción: neto por artículo dentro del documento
+          SELECT codigo_articulo, DATE_TRUNC('month', MAX(fecha))::date AS mes,
+                 SUM(cantidad) AS cant, SUM(valor) AS val
+          FROM m WHERE grupo = 'produccion'
+          GROUP BY codigo_articulo, familia, numero
+        ), u AS (
+          SELECT codigo_articulo, DATE_TRUNC('month', fecha)::date AS mes, grupo, cantidad AS cant, valor AS val
+          FROM m WHERE grupo <> 'produccion'
+          UNION ALL
+          SELECT codigo_articulo, mes, CASE WHEN val < 0 OR (val = 0 AND cant < 0) THEN 'consumo' ELSE 'produccion' END, cant, val
+          FROM prod
+        )
+        SELECT codigo_articulo AS codigo, TO_CHAR(mes, 'YYYY-MM') AS mes,
+               SUM(cant) FILTER (WHERE grupo = 'compra')      AS compra_u,  SUM(val) FILTER (WHERE grupo = 'compra')      AS compra_q,
+               SUM(cant) FILTER (WHERE grupo = 'produccion')  AS prod_u,    SUM(val) FILTER (WHERE grupo = 'produccion')  AS prod_q,
+               -SUM(cant) FILTER (WHERE grupo = 'venta')      AS venta_u,   -SUM(val) FILTER (WHERE grupo = 'venta')      AS venta_q,
+               -SUM(cant) FILTER (WHERE grupo = 'consumo')    AS consumo_u, -SUM(val) FILTER (WHERE grupo = 'consumo')    AS consumo_q,
+               SUM(cant) FILTER (WHERE grupo = 'ajuste')      AS ajuste_u,  SUM(val) FILTER (WHERE grupo = 'ajuste')      AS ajuste_q,
+               SUM(cant) AS neto_u, SUM(val) AS neto_q
+        FROM u
+        GROUP BY 1, 2
+        HAVING SUM(ABS(cant)) > 0 OR SUM(ABS(val)) > 0
+      `),
+      db.allAsync(`
+        SELECT codigo_articulo AS codigo, SUM(cantidad) AS u, SUM(valor) AS q
+        FROM thermoplastica.fact_kardex_movimiento
+        WHERE fecha >= ${FIN} AND fecha <= CURRENT_DATE
+        GROUP BY 1
+        HAVING SUM(ABS(cantidad)) > 0 OR SUM(ABS(valor)) > 0
+      `),
+    ]);
+
+    // Meses del período (aunque alguno no tenga movimiento)
+    const meses = [];
+    const d0 = new Date(`${P.desde.slice(0, 7)}-01T00:00:00Z`), d1 = new Date(`${P.hasta.slice(0, 7)}-01T00:00:00Z`);
+    for (let d = d0; d <= d1; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) meses.push(d.toISOString().slice(0, 7));
+    const iMes = Object.fromEntries(meses.map((m, i) => [m, i]));
+    const r2 = (x) => Math.round((parseFloat(x) || 0) * 100) / 100;
+    const CAMPOS = ['compra_u', 'compra_q', 'prod_u', 'prod_q', 'venta_u', 'venta_q', 'consumo_u', 'consumo_q', 'ajuste_u', 'ajuste_q', 'neto_u', 'neto_q'];
+
+    const body = {
+      status: 'success',
+      data: {
+        periodo: P.ventana(),
+        meses,
+        // [codigo, índice de mes, ...CAMPOS]
+        columnas: ['codigo', 'mes', ...CAMPOS],
+        filas: rows.filter(r => iMes[r.mes] !== undefined).map(r => [r.codigo, iMes[r.mes], ...CAMPOS.map(c => r2(r[c]))]),
+        // Movimiento neto después del período, para reconstruir el saldo al cierre de cada mes
+        post: Object.fromEntries(post.map(r => [r.codigo, [r2(r.u), r2(r.q)]])),
+      },
+    };
+    cacheMovimiento.set(key, { t: Date.now(), body });
+    if (cacheMovimiento.size > 20) cacheMovimiento.delete(cacheMovimiento.keys().next().value);
+    res.json(body);
+  } catch (error) {
+    console.error('inventario movimiento-mensual error:', error);
+    res.status(500).json({ status: 'error', message: error.message });
+  }
+});
+
 module.exports = router;
 module.exports.analiticaInventario = analiticaInventario;
