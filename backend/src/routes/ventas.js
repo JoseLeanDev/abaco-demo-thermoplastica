@@ -8,6 +8,7 @@ router.use(middlewareLaminados('ventas', db.pool));
 // Ventana default: año en curso (ver services/periodo.js).
 const { parsePeriodo: parseWindow } = require('../services/periodo');
 const { fichaVisita } = require('../services/fichaVisita');
+const { detalleFactura, docValido } = require('../services/detalleFactura');
 
 // GET /api/ventas   Resumen: KPIs + serie mensual
 router.get('/', async (req, res) => {
@@ -259,6 +260,20 @@ router.get('/serie-lineas', async (req, res) => {
 });
 
 // GET /api/ventas/detalle   Listado paginado
+// GET /api/ventas/factura/:doc?cliente=<codigo_cliente> — qué se vendió en una factura (todas sus
+// líneas), para desplegarla desde la tabla de líneas. Misma vista que la ficha de cliente de CxC.
+router.get('/factura/:doc', async (req, res) => {
+  try {
+    const doc = String(req.params.doc || '').trim();
+    const codigo = String(req.query.cliente || '').trim();
+    if (!docValido(doc) || !codigo) return res.status(400).json({ status: 'error', message: 'Factura inválida' });
+    res.json({ status: 'success', data: await detalleFactura({ cliente: { codigo }, doc, margen: true }) });
+  } catch (error) {
+    console.error('Error en detalle de factura de ventas:', error);
+    res.status(500).json({ status: 'error', message: error.message });
+  }
+});
+
 router.get('/detalle', async (req, res) => {
   try {
     const { desde, hasta } = parseWindow(req);

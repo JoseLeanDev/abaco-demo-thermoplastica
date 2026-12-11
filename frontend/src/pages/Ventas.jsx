@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { usePeriodo } from '../context/PeriodoContext'
 import { useAuth } from '../context/AuthContext'
 import { useQuery } from 'react-query'
@@ -29,6 +29,7 @@ import {
 import { PeriodoActivo } from '../components/common/FiltroPeriodo'
 import TabCategorias from '../components/ventas/TabCategorias'
 import { Leyenda } from '../components/common/leyendas'
+import { Chevron, FilaDetalleFactura } from '../components/common/DetalleFactura'
 import TabMatriz from '../components/ventas/TabMatriz'
 import FiltroProducto, { FILTRO_VACIO } from '../components/ventas/FiltroProducto'
 import { exportarExcel, traerTodo } from '../services/excel'
@@ -347,6 +348,9 @@ function TabResumen({
   serie, articulos, filas, totalFilas, sumaFiltrada, fetchingDetalle, sinMargen,
   busqueda, setBusqueda, clienteSel, vendedorSel, setCliente, setVendedor,
 }) {
+  // Línea cuya factura completa está desplegada
+  const [abierta, setAbierta] = useState(null)
+  const alternar = (id) => setAbierta(a => (a === id ? null : id))
   return (
     <div className="space-y-6">
       {/* Serie mensual: ventas + margen */}
@@ -457,7 +461,7 @@ function TabResumen({
           <div className="flex items-center gap-2">
             <ReceiptPercentIcon className="w-5 h-5 text-[var(--text-muted)]" />
             <span className="text-sm text-[var(--text-muted)]">
-              {fetchingDetalle ? 'Actualizando…' : `${fmtInt(filas.length)} de ${fmtInt(totalFilas)} líneas`}
+              {fetchingDetalle ? 'Actualizando…' : `${fmtInt(filas.length)} de ${fmtInt(totalFilas)} líneas · clic en una para ver la factura completa`}
               {clienteSel && <span className="ml-2 badge-warning">{clienteSel}</span>}
               {vendedorSel && <span className="ml-2 badge-warning">{vendedorSel}</span>}
             </span>
@@ -487,10 +491,11 @@ function TabResumen({
                 </tr>
               )}
               {filas.map(f => (
-                <tr key={f.id} className="hover:bg-[var(--bg-secondary)] transition-colors">
+                <Fragment key={f.id}>
+                <tr onClick={() => alternar(f.id)} title="Clic para ver la factura completa" className="cursor-pointer hover:bg-[var(--bg-secondary)] transition-colors">
                   <td className="px-3 py-2 text-sm text-[var(--text-secondary)] tabular-nums whitespace-nowrap">{fmtDate(f.fecha_emision)}</td>
                   <td className="px-3 py-2 text-sm">
-                    <p className="font-medium">{f.tipo_doc} {f.fact_num}</p>
+                    <p className="font-medium whitespace-nowrap"><Chevron abierto={abierta === f.id} />{f.tipo_doc} {f.fact_num}</p>
                     {f.fel && <p className="text-xs text-[var(--text-muted)] truncate max-w-[120px]">FEL {f.fel}</p>}
                   </td>
                   <td className="px-3 py-2 text-sm max-w-[220px]">
@@ -512,6 +517,15 @@ function TabResumen({
                     )}
                   </td>
                 </tr>
+                {abierta === f.id && (
+                  <FilaDetalleFactura
+                    clave={['ventas-factura', f.codigo_cliente, f.fact_num]}
+                    cargar={() => endpoints.ventas.factura(f.fact_num, f.codigo_cliente)}
+                    colSpan={8}
+                    encabezado={(d) => `${f.tipo_doc} ${f.fact_num} · ${f.cliente} · ${d.lineas.length} ${d.lineas.length === 1 ? 'producto' : 'productos'}${d.vendedor ? ` · ${d.vendedor}` : ''}`}
+                  />
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

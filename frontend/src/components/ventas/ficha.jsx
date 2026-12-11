@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useInfiniteQuery } from 'react-query'
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
@@ -9,6 +9,7 @@ import {
 import { endpoints } from '../../services/cfoApi'
 import { useAuth } from '../../context/AuthContext'
 import { Leyenda } from '../common/leyendas'
+import { Chevron, FilaDetalleFactura } from '../common/DetalleFactura'
 import { exportarExcel, traerTodo } from '../../services/excel'
 
 // Piezas compartidas por las fichas de Ventas (vendedor y cliente).
@@ -210,6 +211,9 @@ export function HistorialLineas({ filtro, params, quien, archivo, placeholder })
   const [busqueda, setBusqueda] = useState('')
   const [exportando, setExportando] = useState(false)
   const filtros = { ...params, ...filtro, busqueda }
+  // Línea cuya factura completa está desplegada
+  const [abierta, setAbierta] = useState(null)
+  const alternar = (id) => setAbierta(a => (a === id ? null : id))
 
   const { data, isFetching, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery(
     ['ventas-ficha-detalle', JSON.stringify(filtros)],
@@ -259,7 +263,7 @@ export function HistorialLineas({ filtro, params, quien, archivo, placeholder })
       <div className="card overflow-hidden">
         <div className="p-4 border-b border-[var(--border-default)] flex items-center justify-between bg-[var(--bg-secondary)] flex-wrap gap-2">
           <span className="text-sm text-[var(--text-muted)]">
-            {isFetching && !isFetchingNextPage ? 'Actualizando…' : `${fmtInt(filas.length)} de ${fmtInt(total)} líneas`}
+            {isFetching && !isFetchingNextPage ? 'Actualizando…' : `${fmtInt(filas.length)} de ${fmtInt(total)} líneas · clic en una para ver la factura completa`}
           </span>
           <span className="text-sm font-semibold">Total sin IVA: {fmtM(suma)}</span>
         </div>
@@ -281,10 +285,11 @@ export function HistorialLineas({ filtro, params, quien, archivo, placeholder })
                 <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-[var(--text-muted)]">{isFetching ? 'Cargando…' : 'Sin líneas que coincidan.'}</td></tr>
               )}
               {filas.map(f => (
-                <tr key={f.id} className="hover:bg-[var(--bg-secondary)] transition-colors text-sm">
+                <Fragment key={f.id}>
+                <tr onClick={() => alternar(f.id)} title="Clic para ver la factura completa" className="cursor-pointer hover:bg-[var(--bg-secondary)] transition-colors text-sm">
                   <td className="px-3 py-2 text-[var(--text-secondary)] tabular-nums whitespace-nowrap">{String(f.fecha_emision).slice(0, 10)}</td>
                   <td className="px-3 py-2">
-                    <p className="font-medium">{f.tipo_doc} {f.fact_num}</p>
+                    <p className="font-medium whitespace-nowrap"><Chevron abierto={abierta === f.id} />{f.tipo_doc} {f.fact_num}</p>
                     {f.sucursal && <p className="text-xs text-[var(--text-muted)]">{f.sucursal}</p>}
                   </td>
                   <td className="px-3 py-2 max-w-[220px]">
@@ -309,6 +314,15 @@ export function HistorialLineas({ filtro, params, quien, archivo, placeholder })
                     )}
                   </td>
                 </tr>
+                {abierta === f.id && (
+                  <FilaDetalleFactura
+                    clave={['ventas-factura', f.codigo_cliente, f.fact_num]}
+                    cargar={() => endpoints.ventas.factura(f.fact_num, f.codigo_cliente)}
+                    colSpan={7}
+                    encabezado={(d) => `${f.tipo_doc} ${f.fact_num} · ${f.cliente} · ${d.lineas.length} ${d.lineas.length === 1 ? 'producto' : 'productos'}${d.vendedor ? ` · ${d.vendedor}` : ''}`}
+                  />
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

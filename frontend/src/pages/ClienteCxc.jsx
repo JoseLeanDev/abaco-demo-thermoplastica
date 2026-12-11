@@ -14,6 +14,7 @@ import { useAuth } from '../context/AuthContext'
 import { PeriodoActivo } from '../components/common/FiltroPeriodo'
 import { Leyenda } from '../components/common/leyendas'
 import { descargarEstadoCuentaPdf } from '../services/estadoCuentaPdf'
+import { Chevron, FilaDetalleFactura, LineasFactura } from '../components/common/DetalleFactura'
 
 // Ficha de un cliente: estado de cuenta, cómo paga y qué compra.
 
@@ -238,74 +239,6 @@ function Seccion({ titulo, leyenda, extra, children, sinPadding }) {
 const th = 'px-3 py-2.5 text-xs font-semibold text-[var(--text-muted)] uppercase whitespace-nowrap'
 const td = 'px-3 py-2 text-sm whitespace-nowrap'
 
-// Tabla de productos de una factura (líneas de venta, sin IVA)
-function LineasFactura({ lineas }) {
-  if (!lineas.length) {
-    return <p className="text-xs text-[var(--text-muted)] py-2">No hay líneas de venta para este documento (puede ser una nota de débito u otro cargo que no es venta de producto).</p>
-  }
-  return (
-    <table className="w-full text-xs">
-      <thead>
-        <tr className="text-[var(--text-muted)]">
-          <th className="text-left font-semibold py-1.5">Producto</th>
-          <th className="text-left font-semibold py-1.5 pl-4">Categoría</th>
-          <th className="text-right font-semibold py-1.5 pl-4 whitespace-nowrap">Unidades</th>
-          <th className="text-right font-semibold py-1.5 pl-4 whitespace-nowrap">Precio unit.</th>
-          <th className="text-right font-semibold py-1.5 pl-4 whitespace-nowrap">Total sin IVA</th>
-        </tr>
-      </thead>
-      <tbody>
-        {lineas.map((l, i) => (
-          <tr key={i} className="border-t border-[var(--border-default)]">
-            <td className="py-1.5 pr-3">{l.articulo} <span className="text-[var(--text-muted)]">({l.codigo})</span></td>
-            <td className="py-1.5 pl-4 whitespace-nowrap text-[var(--text-secondary)]">{l.categoria || '—'}</td>
-            <td className="py-1.5 pl-4 text-right tabular-nums whitespace-nowrap">{(l.unidades ?? 0).toLocaleString('es-GT')}</td>
-            <td className="py-1.5 pl-4 text-right tabular-nums whitespace-nowrap">{l.precio !== null ? fmtQ2(l.precio) : '—'}</td>
-            <td className="py-1.5 pl-4 text-right tabular-nums whitespace-nowrap font-medium">{fmtQ2(l.total)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-// Fila desplegada con el detalle de una factura, que se pide al abrirla
-function FilaDetalleFactura({ documento, moneda, colSpan }) {
-  const { id } = useParams()
-  const { data, isLoading, isError } = useQuery(
-    ['cxc-factura', id, documento],
-    () => endpoints.tesoreria.cxcFactura(id, documento),
-    { staleTime: 10 * 60 * 1000 }
-  )
-  const f = data?.data
-  return (
-    <tr className="bg-[var(--bg-secondary)]">
-      <td colSpan={colSpan} className="px-4 pb-3 pt-1">
-        <div className="sticky left-4 max-w-[720px] whitespace-normal">
-        {isLoading && <p className="text-xs text-[var(--text-muted)] py-2">Cargando detalle…</p>}
-        {isError && <p className="text-xs text-[var(--danger)] py-2">No se pudo cargar el detalle de la factura.</p>}
-        {f && (
-          <>
-            <LineasFactura lineas={f.lineas} />
-            {f.lineas.length > 0 && (
-              <p className="text-xs text-[var(--text-muted)] mt-2">
-                Total sin IVA {fmtQ2(f.total_sin_iva)} · con IVA {fmtQ2(f.total_con_iva)}
-                {f.fel && ` · FEL ${f.fel}`}{f.sucursal && ` · ${f.sucursal}`}
-                {moneda === 'US$' && ' · factura en dólares: las líneas se muestran en quetzales, convertidas con la tasa de la factura'}
-              </p>
-            )}
-          </>
-        )}
-        </div>
-      </td>
-    </tr>
-  )
-}
-
-const Chevron = ({ abierto }) => (abierto
-  ? <ChevronDownIcon className="w-3.5 h-3.5 text-[var(--text-muted)] inline -mt-0.5 mr-1" />
-  : <ChevronRightIcon className="w-3.5 h-3.5 text-[var(--text-muted)] inline -mt-0.5 mr-1" />)
-
 // Situación de un documento abierto según sus días desde el vencimiento
 function Situacion({ dias }) {
   if (dias > 0) {
@@ -334,6 +267,14 @@ const TRAMOS = [
 ]
 
 function TabEstadoCuenta({ d }) {
+  const { id } = useParams()
+  const detalle = (x, colSpan) => (
+    <FilaDetalleFactura
+      clave={['cxc-factura', id, x.documento]}
+      cargar={() => endpoints.tesoreria.cxcFactura(id, x.documento)}
+      moneda={x.moneda} colSpan={colSpan}
+    />
+  )
   const [verPagadas, setVerPagadas] = useState(false)
   const [abierto, setAbierto] = useState(null)
   const alternar = (k) => setAbierto(a => (a === k ? null : k))
@@ -425,7 +366,7 @@ function TabEstadoCuenta({ d }) {
                   <td className={`${td} tabular-nums text-[var(--text-secondary)]`}>{fmtF(x.ultimo_abono)}</td>
                   <td className={`${td} text-[var(--text-secondary)]`}>{x.vendedor || '—'}</td>
                 </tr>
-                {abierto === k && <FilaDetalleFactura documento={x.documento} moneda={x.moneda} colSpan={9} />}
+                {abierto === k && detalle(x, 9)}
                 </Fragment>
                 )
               })}
@@ -517,7 +458,7 @@ function TabEstadoCuenta({ d }) {
                     <td className={`${td} text-right tabular-nums`}>{x.dias_pago} d</td>
                     <td className={`${td} text-right tabular-nums`}><Atraso dias={x.atraso} /></td>
                   </tr>
-                  {abierto === k && <FilaDetalleFactura documento={x.documento} moneda={x.moneda} colSpan={7} />}
+                  {abierto === k && detalle(x, 7)}
                   </Fragment>
                   )
                 })}

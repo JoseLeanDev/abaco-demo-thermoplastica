@@ -79,6 +79,7 @@ export const endpoints = {
     resumen: (params = {}) => cfoApi.get('/ventas', { params }),
     clientes: (params = {}) => cfoApi.get('/ventas/clientes', { params }),
     vendedores: (params = {}) => cfoApi.get('/ventas/vendedores', { params }),
+    factura: (doc, cliente) => cfoApi.get(`/ventas/factura/${encodeURIComponent(doc)}`, { params: { cliente } }),
     vendedor: (codigo, params = {}) => cfoApi.get(`/ventas/vendedor/${encodeURIComponent(codigo)}`, { params }),
     cliente: (codigo, params = {}) => cfoApi.get(`/ventas/cliente/${encodeURIComponent(codigo)}`, { params }),
     fichaVisita: (codigo) => cfoApi.get(`/ventas/cliente/${encodeURIComponent(codigo)}/ficha-visita`),
