@@ -506,6 +506,8 @@ router.get('/cxc/clientes', async (req, res) => {
         SELECT cliente_id,
           SUM(${MON.monto('saldo_total', 'x')}) AS saldo, SUM(${MON.monto('porvencer', 'x')}) AS por_vencer,
           SUM(${MON.monto('vencido', 'x')}) AS vencido,
+          SUM(${MON.monto('v30', 'x')}) AS v1a30,
+          SUM(${MON.monto('v31a60', 'x')}) AS v31a60,
           SUM(${MON.monto('v61a90 + v91a120 + v120', 'x')}) AS mas_60,
           SUM(saldo_moneda_original) FILTER (WHERE moneda = 'US$') AS saldo_usd,
           SUM(saldo_total) FILTER (WHERE moneda = 'US$') AS saldo_usd_q,
@@ -536,7 +538,7 @@ router.get('/cxc/clientes', async (req, res) => {
         GROUP BY cliente_id
       )
       SELECT c.cliente_id, c.codigo_cliente, ${NOMBRE_LIMPIO('c.nombre')} AS cliente, c.forma_pago AS sector,
-        s.saldo, s.por_vencer, s.vencido, s.mas_60, s.saldo_usd, s.saldo_usd_q, s.documentos, s.documentos_vencidos, s.atraso_max,
+        s.saldo, s.por_vencer, s.vencido, s.v1a30, s.v31a60, s.mas_60, s.saldo_usd, s.saldo_usd_q, s.documentos, s.documentos_vencidos, s.atraso_max,
         pago.pagadas, pago.dias_pago, pago.atraso_pago, pago.pct_a_tiempo, ficha.dias_credito_ficha,
         comp.compras, comp.compras_prev, comp.ultima_compra
       FROM base
@@ -569,6 +571,8 @@ router.get('/cxc/clientes', async (req, res) => {
             pct_saldo: total > 0 ? redondo((Number(r.saldo) || 0) / total * 100) : 0,
             por_vencer: r2(r.por_vencer),
             vencido: r2(r.vencido),
+            v1a30: r2(r.v1a30),
+            v31a60: r2(r.v31a60),
             mas_60: r2(r.mas_60),
             // Parte del saldo en documentos en dólares (en US$ y su equivalente en Q)
             saldo_usd: num(r.saldo_usd) || 0,
